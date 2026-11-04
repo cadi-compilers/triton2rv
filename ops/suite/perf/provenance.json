@@ -1,0 +1,605 @@
+{
+ "lane": "perf",
+ "files": {
+  "gather_1d.py": {
+   "source": "basic/gather_1d.py",
+   "sha256": "aefb14940b0d032954d95300a5de7fd7b4189e8fd1e174e18434e2c2978a870a",
+   "pool": "pool/ops/gather_1d.py",
+   "stripped_dot_precision": false
+  },
+  "add_gelu.py": {
+   "source": "bench/add_gelu.py",
+   "sha256": "c7d9c0d8e76fb931d9fbe1cd80eba6583385223c4527a2497007358431263596",
+   "pool": "pool/ops/add_gelu.py",
+   "stripped_dot_precision": false
+  },
+  "add_mean.py": {
+   "source": "bench/add_mean.py",
+   "sha256": "5ac77debaede642563e81568881e858cc08d097afc652884df72299da43e2707",
+   "pool": "pool/ops/add_mean.py",
+   "stripped_dot_precision": false
+  },
+  "add_value.py": {
+   "source": "bench/add_value.py",
+   "sha256": "7308c16d7baa4cfaef05cd3780205718e4b80eca250ced3883e9bd9e486b9658",
+   "pool": "pool/ops/add_value.py",
+   "stripped_dot_precision": false
+  },
+  "argmax.py": {
+   "source": "bench/argmax.py",
+   "sha256": "1d35f7fdef23a43c204437b5da1d7b603961eea356ffcb3805f97543e4c38627",
+   "pool": "pool/ops/argmax.py",
+   "stripped_dot_precision": false
+  },
+  "attention_forward_triton.py": {
+   "source": "bench/attention_forward_triton.py",
+   "sha256": "7972c381f64ad9390c8cd0f21ac0e58e0b813ae81f0c611a65f8706865771dea",
+   "pool": "pool/ops/attention_forward_triton.py",
+   "stripped_dot_precision": false
+  },
+  "attention_kernel.py": {
+   "source": "bench/attention_kernel.py",
+   "sha256": "56e46609c5718972e627cf6ca443d2e88a2f3ab56720b23b5d1e0820b2404468",
+   "pool": "pool/ops/attention_kernel.py",
+   "stripped_dot_precision": false
+  },
+  "attn_fwd_causal.py": {
+   "source": "bench/attn_fwd_causal.py",
+   "sha256": "9f049813a4925f283ed6435c54b24a97f06dd6efaa358d99d86b889f17d72492",
+   "pool": "pool/ops/attn_fwd_causal.py",
+   "stripped_dot_precision": false
+  },
+  "batched_vecmat_mult.py": {
+   "source": "bench/batched_vecmat_mult.py",
+   "sha256": "9a1c1fc7d9856e5555a478728bd85af30082304344b48c570515c9224518e6dc",
+   "pool": "pool/ops/batched_vecmat_mult.py",
+   "stripped_dot_precision": false
+  },
+  "block_sparse_attn.py": {
+   "source": "bench/block_sparse_attn.py",
+   "sha256": "d249877c11102b93db74909e93bf3f321a25f2c7f356198230d6992b5af68cbd",
+   "pool": "pool/ops/block_sparse_attn.py",
+   "stripped_dot_precision": false
+  },
+  "chebyshev_polynomial_t.py": {
+   "source": "bench/chebyshev_polynomial_t.py",
+   "sha256": "b7ec53ae54fb9cba23354ec4720341579509309171b3479e77b02c38f39a2452",
+   "pool": "pool/ops/chebyshev_polynomial_t.py",
+   "stripped_dot_precision": false
+  },
+  "cholesky_solve.py": {
+   "source": "bench/cholesky_solve.py",
+   "sha256": "a28847323ea93386ab3c81838ae41dfc9466770f17818e131a6e15615fdb2e85",
+   "pool": "pool/ops/cholesky_solve.py",
+   "stripped_dot_precision": false
+  },
+  "chunk_delta_rule.py": {
+   "source": "bench/chunk_delta_rule.py",
+   "sha256": "46f4c51a3e4d26cafebd816ea63b644bb1d249a62f568d7c1a7bd81bc6693e07",
+   "pool": "pool/ops/chunk_delta_rule.py",
+   "stripped_dot_precision": false
+  },
+  "chunk_retention.py": {
+   "source": "bench/chunk_retention.py",
+   "sha256": "abc1100165c8bb9cb500378a637dc6623dfb8899e19bde2d1883c337a48e4918",
+   "pool": "pool/ops/chunk_retention.py",
+   "stripped_dot_precision": false
+  },
+  "chunk_retention_ops.py": {
+   "source": "bench/chunk_retention_ops.py",
+   "sha256": "c5ed1fa021ed7b52f6747d8161a30188cd5bcb1fa4451daccad431c3c4a8a85b",
+   "pool": "pool/ops/chunk_retention_ops.py",
+   "stripped_dot_precision": false
+  },
+  "combined_activation.py": {
+   "source": "bench/combined_activation.py",
+   "sha256": "a7fee98ef2b6f9d8073c1f63d02054a9e113ca3c1b654dcbd93a8298ebdf2d62",
+   "pool": "pool/ops/combined_activation.py",
+   "stripped_dot_precision": false
+  },
+  "context_attn_fwd.py": {
+   "source": "bench/context_attn_fwd.py",
+   "sha256": "d8efb08af7a6da433cc7068ff48dd1f2793943afd2f0752e07824cdd1bc7f856",
+   "pool": "pool/ops/context_attn_fwd.py",
+   "stripped_dot_precision": false
+  },
+  "conv2d_add.py": {
+   "source": "bench/conv2d_add.py",
+   "sha256": "871da07c264bef54da7b8b55ce2a31a9fcad878c171357d0fe70e8018eeaf568",
+   "pool": "pool/ops/conv2d_add.py",
+   "stripped_dot_precision": false
+  },
+  "cos_signbit.py": {
+   "source": "bench/cos_signbit.py",
+   "sha256": "c045a55a17cfd808389874326c560b4a708b953043d4ca4b6aebb519178855fb",
+   "pool": "pool/ops/cos_signbit.py",
+   "stripped_dot_precision": false
+  },
+  "cosine_compute.py": {
+   "source": "bench/cosine_compute.py",
+   "sha256": "4e38ac0b57216d76f136f0ff4257d167e1ff3dadb3b64b0a826317b89703559d",
+   "pool": "pool/ops/cosine_compute.py",
+   "stripped_dot_precision": false
+  },
+  "dequantize_matmul.py": {
+   "source": "bench/dequantize_matmul.py",
+   "sha256": "a7480c638589df2a25440bcc751ec7c054f3ad12ad712f6743a96fd6c08601a1",
+   "pool": "pool/ops/dequantize_matmul.py",
+   "stripped_dot_precision": false
+  },
+  "dequantize_rowwise.py": {
+   "source": "bench/dequantize_rowwise.py",
+   "sha256": "a5deb78ffd2b0a000f364d2f57005597bc30e67266cbbe385ca36c8bea5bf95d",
+   "pool": "pool/ops/dequantize_rowwise.py",
+   "stripped_dot_precision": false
+  },
+  "det.py": {
+   "source": "bench/det.py",
+   "sha256": "a2ec37c8c97251bdd1e8ba2bd87de78e8fd67789ce00a0ca08e1a08e6cf86575",
+   "pool": "pool/ops/det.py",
+   "stripped_dot_precision": false
+  },
+  "elu_linear.py": {
+   "source": "bench/elu_linear.py",
+   "sha256": "514b85af30a7647d13c8b883309879a81289b3ba2326607926878984078f2c0e",
+   "pool": "pool/ops/elu_linear.py",
+   "stripped_dot_precision": false
+  },
+  "erf.py": {
+   "source": "bench/erf.py",
+   "sha256": "a8091550db0bd28be8ab5662093e561638e943dafb613ebfe1a6f05acac5b926",
+   "pool": "pool/ops/erf.py",
+   "stripped_dot_precision": false
+  },
+  "exp_mean.py": {
+   "source": "bench/exp_mean.py",
+   "sha256": "c8ecbc0a2299538b645ce61f2e940667ea4b725186c5023d91ef1a38c1ed4773",
+   "pool": "pool/ops/exp_mean.py",
+   "stripped_dot_precision": false
+  },
+  "exp_sqrt.py": {
+   "source": "bench/exp_sqrt.py",
+   "sha256": "8befe6ad6b24d3cfd59a23ae22e2dfd5a29e175b2c9eff0322e60b26b04a87b4",
+   "pool": "pool/ops/exp_sqrt.py",
+   "stripped_dot_precision": false
+  },
+  "fast_ce_loss.py": {
+   "source": "bench/fast_ce_loss.py",
+   "sha256": "cba9699c7f34f6a3b9f4ca62d3237f01afc921a2dfc6daf1a3b3d70675dec919",
+   "pool": "pool/ops/fast_ce_loss.py",
+   "stripped_dot_precision": false
+  },
+  "fast_rms_layernorm.py": {
+   "source": "bench/fast_rms_layernorm.py",
+   "sha256": "617f2192c8fa2d447a4b7a5368b8272e8ee8b183078080a337457a4b6d17df28",
+   "pool": "pool/ops/fast_rms_layernorm.py",
+   "stripped_dot_precision": false
+  },
+  "flash_decode.py": {
+   "source": "bench/flash_decode.py",
+   "sha256": "6fd43fd266c43b57983ca46452a27d782887b0ffa4bb4a222af05dc7c8efb75b",
+   "pool": "pool/ops/flash_decode.py",
+   "stripped_dot_precision": false
+  },
+  "fused_add_mul_groupnorm.py": {
+   "source": "bench/fused_add_mul_groupnorm.py",
+   "sha256": "5514510044188e6165814a9f5462740daaadf9f9d91765c6ada9e4a4f157366b",
+   "pool": "pool/ops/fused_add_mul_groupnorm.py",
+   "stripped_dot_precision": false
+  },
+  "fused_cross_entropy_log_softmax.py": {
+   "source": "bench/fused_cross_entropy_log_softmax.py",
+   "sha256": "0dbeef75bc623480efb276ba8e238c198af517cc4c2c598c2291e770d70b4d37",
+   "pool": "pool/ops/fused_cross_entropy_log_softmax.py",
+   "stripped_dot_precision": false
+  },
+  "fused_embedding_add_tanh.py": {
+   "source": "bench/fused_embedding_add_tanh.py",
+   "sha256": "613e2ce0adcb93e9c16183bee267728699f79a0a954e32597a44d5e8ec2fcdd6",
+   "pool": "pool/ops/fused_embedding_add_tanh.py",
+   "stripped_dot_precision": false
+  },
+  "fused_hardsigmoid_batch_norm.py": {
+   "source": "bench/fused_hardsigmoid_batch_norm.py",
+   "sha256": "2a61853c0092264536186b4ce09d1dd771c5bf2411c21e584f4594e5b2f59434",
+   "pool": "pool/ops/fused_hardsigmoid_batch_norm.py",
+   "stripped_dot_precision": false
+  },
+  "fused_hstack_div.py": {
+   "source": "bench/fused_hstack_div.py",
+   "sha256": "78e8270560ff5945f7b07cbaa27bf65183f46acaaed57080f1e3393c37c654c8",
+   "pool": "pool/ops/fused_hstack_div.py",
+   "stripped_dot_precision": false
+  },
+  "fused_index_select_eq.py": {
+   "source": "bench/fused_index_select_eq.py",
+   "sha256": "81494bb0984a8e2ebee7759f7855638860bb7f636fc0fe44ae3870114a4ffd4d",
+   "pool": "pool/ops/fused_index_select_eq.py",
+   "stripped_dot_precision": false
+  },
+  "fused_layer_norm_relu_linear.py": {
+   "source": "bench/fused_layer_norm_relu_linear.py",
+   "sha256": "2925674ee256db5442cc9d6aee0b94fafe8817592df86e4d0df7c7b3dffb3386",
+   "pool": "pool/ops/fused_layer_norm_relu_linear.py",
+   "stripped_dot_precision": false
+  },
+  "fused_lu_solve.py": {
+   "source": "bench/fused_lu_solve.py",
+   "sha256": "d603248af849b342b5633711eff8ec1287a2d892c7a4a9ec37c193642c936976",
+   "pool": "pool/ops/fused_lu_solve.py",
+   "stripped_dot_precision": false
+  },
+  "fused_pairwise_distance_adaptive_avg_pool2d.py": {
+   "source": "bench/fused_pairwise_distance_adaptive_avg_pool2d.py",
+   "sha256": "707c149b3a503cd5d7d114294a1f6a9ead57dcc77537990978212873392d48ba",
+   "pool": "pool/ops/fused_pairwise_distance_adaptive_avg_pool2d.py",
+   "stripped_dot_precision": false
+  },
+  "fused_recurrent_hgrn.py": {
+   "source": "bench/fused_recurrent_hgrn.py",
+   "sha256": "ab3d7d7dbd475b4f07a16fafc1e4e250919f11b267022c6ff6ce89fea102d812",
+   "pool": "pool/ops/fused_recurrent_hgrn.py",
+   "stripped_dot_precision": false
+  },
+  "fused_recurrent_retention.py": {
+   "source": "bench/fused_recurrent_retention.py",
+   "sha256": "6562c1b60f67e26527b5618c89f905f223e6e62609cb40daf4a6003ee6b4ae8a",
+   "pool": "pool/ops/fused_recurrent_retention.py",
+   "stripped_dot_precision": false
+  },
+  "fused_repeat_interleave_log_softmax.py": {
+   "source": "bench/fused_repeat_interleave_log_softmax.py",
+   "sha256": "6e61dbaebce56a7f592c725be2bd5f4481461dda7198493916854e9521340a54",
+   "pool": "pool/ops/fused_repeat_interleave_log_softmax.py",
+   "stripped_dot_precision": false
+  },
+  "fused_tile_exp.py": {
+   "source": "bench/fused_tile_exp.py",
+   "sha256": "17da1942f0d80f6ca7cc9c58c16fa0df341763644657667eb584183782ebca63",
+   "pool": "pool/ops/fused_tile_exp.py",
+   "stripped_dot_precision": false
+  },
+  "gammaln.py": {
+   "source": "bench/gammaln.py",
+   "sha256": "7831e23a188a84688035840dd510d7e14282ceadf96ca212f6487c414a5c5313",
+   "pool": "pool/ops/gammaln.py",
+   "stripped_dot_precision": false
+  },
+  "geglu_tanh_triton.py": {
+   "source": "bench/geglu_tanh_triton.py",
+   "sha256": "619cba5fa607724a281918cbb318a422b6ed9b700abcb6fb1efbd586da35b6bc",
+   "pool": "pool/ops/geglu_tanh_triton.py",
+   "stripped_dot_precision": false
+  },
+  "gelu.py": {
+   "source": "bench/gelu.py",
+   "sha256": "5766a382cfb85c73216852e47156089ce6e3bcbe3b9b7927d206a69b8aaa79a5",
+   "pool": "pool/ops/gelu.py",
+   "stripped_dot_precision": false
+  },
+  "gelu_conv2d.py": {
+   "source": "bench/gelu_conv2d.py",
+   "sha256": "4bca8e4517b3feba00809b19dbe13af7e18cbf999a4d4ea7e68973d65f8e4ed0",
+   "pool": "pool/ops/gelu_conv2d.py",
+   "stripped_dot_precision": false
+  },
+  "gelu_std.py": {
+   "source": "bench/gelu_std.py",
+   "sha256": "26703d677d2c5b2af037e4ede2a7a3168b5b3cc0c0f5d83391cda85fe57ce229",
+   "pool": "pool/ops/gelu_std.py",
+   "stripped_dot_precision": false
+  },
+  "ifftshift.py": {
+   "source": "bench/ifftshift.py",
+   "sha256": "0b1ae8dfcc50bf2b1b8b80153bd65988957c88d6489451c97da624f9bf20ec6a",
+   "pool": "pool/ops/ifftshift.py",
+   "stripped_dot_precision": false
+  },
+  "index_select_cat.py": {
+   "source": "bench/index_select_cat.py",
+   "sha256": "0b43b92ea6bbdad64871bae3dea54c56727500b3303a1392549fdd25cc4c374f",
+   "pool": "pool/ops/index_select_cat.py",
+   "stripped_dot_precision": false
+  },
+  "kldiv_compute.py": {
+   "source": "bench/kldiv_compute.py",
+   "sha256": "318d0e3221a576020836c54ecf33aa7d758d14f512fee41ce4b3b848484b98f4",
+   "pool": "pool/ops/kldiv_compute.py",
+   "stripped_dot_precision": false
+  },
+  "kldiv_ops.py": {
+   "source": "bench/kldiv_ops.py",
+   "sha256": "5503a4f5203c39d412fdb12daee5ad33a81ee1970ceeb3eea3afd98cc47ddb0e",
+   "pool": "pool/ops/kldiv_ops.py",
+   "stripped_dot_precision": false
+  },
+  "kldiv_triton.py": {
+   "source": "bench/kldiv_triton.py",
+   "sha256": "252ed34dc968fe428f4b65122dd8815a35891d7d966c4dd7f47cfc7390ad0ef4",
+   "pool": "pool/ops/kldiv_triton.py",
+   "stripped_dot_precision": false
+  },
+  "l2_norm_triton2.py": {
+   "source": "bench/l2_norm_triton2.py",
+   "sha256": "6092b511ef646823bdc0748c4ec9d2a81aa020b3c31731a5f20baf46c52c0b4d",
+   "pool": "pool/ops/l2_norm_triton2.py",
+   "stripped_dot_precision": false
+  },
+  "leaky_relu.py": {
+   "source": "bench/leaky_relu.py",
+   "sha256": "18113af2e964d904dea9b5050d68d60e3e7be77b84b8d8432247b58b2975fd13",
+   "pool": "pool/ops/leaky_relu.py",
+   "stripped_dot_precision": false
+  },
+  "leaky_relu_conv2d.py": {
+   "source": "bench/leaky_relu_conv2d.py",
+   "sha256": "92fa0a0c073ac3ce1dd2cc8d56fa567d2947cfac327c9b1097d8beeb3c5680e7",
+   "pool": "pool/ops/leaky_relu_conv2d.py",
+   "stripped_dot_precision": false
+  },
+  "log_softmax_linear.py": {
+   "source": "bench/log_softmax_linear.py",
+   "sha256": "e2d3217f35cea72f8176c3cea3179df9e0d3b0fd5c529366f0966b4396ae35a0",
+   "pool": "pool/ops/log_softmax_linear.py",
+   "stripped_dot_precision": false
+  },
+  "logit.py": {
+   "source": "bench/logit.py",
+   "sha256": "3b9c6c88254d0a4a12f61ace23bed836792a74e20dbe65e9d6924e04e7a6778f",
+   "pool": "pool/ops/logit.py",
+   "stripped_dot_precision": false
+  },
+  "logsumexp.py": {
+   "source": "bench/logsumexp.py",
+   "sha256": "7982ff3f9502734dc66b784759814b48990ecc4e7f8ef88694c8ce26ec31cdcf",
+   "pool": "pool/ops/logsumexp.py",
+   "stripped_dot_precision": false
+  },
+  "matmul.py": {
+   "source": "bench/matmul.py",
+   "sha256": "287629aaf145a59eaea9b3b735922490476fba75b253dfff0f7543b480b9e89f",
+   "pool": "pool/ops/matmul.py",
+   "stripped_dot_precision": true
+  },
+  "matmul_triton2.py": {
+   "source": "bench/matmul_triton2.py",
+   "sha256": "38d580dbe7ac73a61e44fe9aebe92c1c03b7f55ad6f6ac8345d299950aef23ce",
+   "pool": "pool/ops/matmul_triton2.py",
+   "stripped_dot_precision": false
+  },
+  "matmul_triton_autotune.py": {
+   "source": "bench/matmul_triton_autotune.py",
+   "sha256": "3980ba65ab077dee1232e0dcaa8c64462b1d338c5378cd77fcf87740931b175f",
+   "pool": "pool/ops/matmul_triton_autotune.py",
+   "stripped_dot_precision": false
+  },
+  "matrix_multiply_and_row_dot.py": {
+   "source": "bench/matrix_multiply_and_row_dot.py",
+   "sha256": "b61fbe729ca2ffd17ae7024eab70faf191a7844b93fd99c8ae01617ec0e83353",
+   "pool": "pool/ops/matrix_multiply_and_row_dot.py",
+   "stripped_dot_precision": false
+  },
+  "matrix_vector_multip.py": {
+   "source": "bench/matrix_vector_multip.py",
+   "sha256": "a18a623efe6a3b1b0565ce50fe55b9e94418d2c7e8ae64bedaa7752a3839035b",
+   "pool": "pool/ops/matrix_vector_multip.py",
+   "stripped_dot_precision": false
+  },
+  "max.py": {
+   "source": "bench/max.py",
+   "sha256": "45f3ea1e783620e68cea3598c236d2eb034cbb30b15724ab740d96ae7dcb9ad7",
+   "pool": "pool/ops/max.py",
+   "stripped_dot_precision": false
+  },
+  "mean.py": {
+   "source": "bench/mean.py",
+   "sha256": "496a23a5df0203ba448bf515e04e119af6db1878f4fee6a0f824fa125d22e25c",
+   "pool": "pool/ops/mean.py",
+   "stripped_dot_precision": false
+  },
+  "min.py": {
+   "source": "bench/min.py",
+   "sha256": "dd35d84340d15d3cd873a2551bbf20a2b72ff67db2965231994038ef8ef7e802",
+   "pool": "pool/ops/min.py",
+   "stripped_dot_precision": false
+  },
+  "mul_relu.py": {
+   "source": "bench/mul_relu.py",
+   "sha256": "af1490c2a6ea7ccb701646d0af60ac8511af92b71a65ff4229860e4162ad1f74",
+   "pool": "pool/ops/mul_relu.py",
+   "stripped_dot_precision": false
+  },
+  "mul_sub.py": {
+   "source": "bench/mul_sub.py",
+   "sha256": "d28aae5d6f3d9613b5ece5b89a52f5c1e4ef6f4896007288980bbd189f57324b",
+   "pool": "pool/ops/mul_sub.py",
+   "stripped_dot_precision": false
+  },
+  "normalized_cosine_similarity.py": {
+   "source": "bench/normalized_cosine_similarity.py",
+   "sha256": "7a77441e0b35e79af67d70d48b43f59b280d395226f1cce89fa07487f8af4e46",
+   "pool": "pool/ops/normalized_cosine_similarity.py",
+   "stripped_dot_precision": false
+  },
+  "parallel_retention_attention.py": {
+   "source": "bench/parallel_retention_attention.py",
+   "sha256": "cb588548020a7320e66d3dcb8231476871846b8482eb7593b228df7bfedeb93b",
+   "pool": "pool/ops/parallel_retention_attention.py",
+   "stripped_dot_precision": false
+  },
+  "pow.py": {
+   "source": "bench/pow.py",
+   "sha256": "f34c4cd74ebf79477f99454f9afb3c0582b86d3951fa40c959cdab7cf35659ff",
+   "pool": "pool/ops/pow.py",
+   "stripped_dot_precision": false
+  },
+  "relu_conv2d.py": {
+   "source": "bench/relu_conv2d.py",
+   "sha256": "67afe5104df11dbf66a679e9afec677f2fcef51b1a1e4f4bb96edd54ba2a6c33",
+   "pool": "pool/ops/relu_conv2d.py",
+   "stripped_dot_precision": false
+  },
+  "relu_strided_buffer.py": {
+   "source": "bench/relu_strided_buffer.py",
+   "sha256": "9291f474d617bbd3d4ad94bb26d9ce1c04cce6ef6079de2f3014869406f28c03",
+   "pool": "pool/ops/relu_strided_buffer.py",
+   "stripped_dot_precision": false
+  },
+  "rsqrt.py": {
+   "source": "bench/rsqrt.py",
+   "sha256": "6eb10a5511364f0085a8258bcfbc39e8af5bb388c9308db420d1814f25113b21",
+   "pool": "pool/ops/rsqrt.py",
+   "stripped_dot_precision": false
+  },
+  "scaled_add_dot.py": {
+   "source": "bench/scaled_add_dot.py",
+   "sha256": "48b40a9debd9b756e5d85e69254d072fa6ec3ee5bd9737e0b5f07f922db83398",
+   "pool": "pool/ops/scaled_add_dot.py",
+   "stripped_dot_precision": false
+  },
+  "scaled_add_norm.py": {
+   "source": "bench/scaled_add_norm.py",
+   "sha256": "badfc3776517a7db51a9ca3b2390b28063a36e3e8106ca874332cdeeb8bba016",
+   "pool": "pool/ops/scaled_add_norm.py",
+   "stripped_dot_precision": false
+  },
+  "selu.py": {
+   "source": "bench/selu.py",
+   "sha256": "d2c1c8f3d5f74948e9ca118b4d20e09175291c1f273044766c7356683743b184",
+   "pool": "pool/ops/selu.py",
+   "stripped_dot_precision": false
+  },
+  "sigmoid.py": {
+   "source": "bench/sigmoid.py",
+   "sha256": "6fbd87b13edc942cdbb850b67542a728d8d095218d0dba60c2cee92d3dc22210",
+   "pool": "pool/ops/sigmoid.py",
+   "stripped_dot_precision": false
+  },
+  "sigmoid_adaptive_avg_pool2d.py": {
+   "source": "bench/sigmoid_adaptive_avg_pool2d.py",
+   "sha256": "0ef6d46cae6312b837057ddc81669e7c2f0af1c5b5ef14564ff5fd47bed9ab10",
+   "pool": "pool/ops/sigmoid_adaptive_avg_pool2d.py",
+   "stripped_dot_precision": false
+  },
+  "sigmoid_argmax.py": {
+   "source": "bench/sigmoid_argmax.py",
+   "sha256": "9a167aaa24ac6a9482fedcd7b6c9b2f2dc5de0d50d9c22a7e263895031840bfd",
+   "pool": "pool/ops/sigmoid_argmax.py",
+   "stripped_dot_precision": false
+  },
+  "sigmoid_batch_norm.py": {
+   "source": "bench/sigmoid_batch_norm.py",
+   "sha256": "c350cab2509a927ac59a6661e0f92d97ce5a2f70953379219de4547dfb651684",
+   "pool": "pool/ops/sigmoid_batch_norm.py",
+   "stripped_dot_precision": false
+  },
+  "signbit_bitwise_and.py": {
+   "source": "bench/signbit_bitwise_and.py",
+   "sha256": "9f516d83e7ff1a6bdb3a28097cec4a098b4ad3d7d5e007cbf9cedc0d1c1ada91",
+   "pool": "pool/ops/signbit_bitwise_and.py",
+   "stripped_dot_precision": false
+  },
+  "silu_batch_norm.py": {
+   "source": "bench/silu_batch_norm.py",
+   "sha256": "d1df139d55fcb090c419609da57e24283937526ef5d2c57c077f98110d3ffb13",
+   "pool": "pool/ops/silu_batch_norm.py",
+   "stripped_dot_precision": false
+  },
+  "sin_computation.py": {
+   "source": "bench/sin_computation.py",
+   "sha256": "4040f8462f3c447534acb7fff3997edbef86648d424a5fa9e14eb77f30e206d2",
+   "pool": "pool/ops/sin_computation.py",
+   "stripped_dot_precision": false
+  },
+  "sin_kernel.py": {
+   "source": "bench/sin_kernel.py",
+   "sha256": "bf59506d7dd270abb3232bc95cb4526f35003044eb604690aeb1769ec0765a1d",
+   "pool": "pool/ops/sin_kernel.py",
+   "stripped_dot_precision": false
+  },
+  "softmax.py": {
+   "source": "bench/softmax.py",
+   "sha256": "50d331d887af138dbd6795c9264ff1b3b2260bf61e1fd594ca734149ec269848",
+   "pool": "pool/ops/softmax.py",
+   "stripped_dot_precision": false
+  },
+  "softmax_log.py": {
+   "source": "bench/softmax_log.py",
+   "sha256": "8aeff85fed8ee0a02830f5bc67b94bb2477b4d1064398472688a6bae8d16840d",
+   "pool": "pool/ops/softmax_log.py",
+   "stripped_dot_precision": false
+  },
+  "softmax_mul.py": {
+   "source": "bench/softmax_mul.py",
+   "sha256": "fb28a2e239f642f118df2e6ed6221510d96875386d3b2163ddc723ea2a41e13f",
+   "pool": "pool/ops/softmax_mul.py",
+   "stripped_dot_precision": false
+  },
+  "softplus_linear.py": {
+   "source": "bench/softplus_linear.py",
+   "sha256": "35dfdecb74e97295e1f76a26072dc3f1b79f71b72bf3d0d99086450ce7318602",
+   "pool": "pool/ops/softplus_linear.py",
+   "stripped_dot_precision": false
+  },
+  "sqrt.py": {
+   "source": "bench/sqrt.py",
+   "sha256": "7d1b88ad6aff18a2c0e4bfe3a50ccfcdea23818182cbbbbd5a9d38055994ba18",
+   "pool": "pool/ops/sqrt.py",
+   "stripped_dot_precision": false
+  },
+  "sqrt_exp.py": {
+   "source": "bench/sqrt_exp.py",
+   "sha256": "20c28b8fa1542ec2fc2adab3f22ceb8727b0c9db3918116817ddbdd4ca9ed335",
+   "pool": "pool/ops/sqrt_exp.py",
+   "stripped_dot_precision": false
+  },
+  "square_matrix.py": {
+   "source": "bench/square_matrix.py",
+   "sha256": "241bdf90551ad4ccdf36c73bbcc82150082bcf2f422318b0df6e91a95859daff",
+   "pool": "pool/ops/square_matrix.py",
+   "stripped_dot_precision": false
+  },
+  "std.py": {
+   "source": "bench/std.py",
+   "sha256": "06b535ec610f78ccf50e7196abb2ec03abdf1e4d8a6207a7582741cd1216ce38",
+   "pool": "pool/ops/std.py",
+   "stripped_dot_precision": false
+  },
+  "swiglu_triton.py": {
+   "source": "bench/swiglu_triton.py",
+   "sha256": "7908180362ee5fe00712f1cac560284b65807bbee4df248b343953a805317d8a",
+   "pool": "pool/ops/swiglu_triton.py",
+   "stripped_dot_precision": false
+  },
+  "tanh_linear.py": {
+   "source": "bench/tanh_linear.py",
+   "sha256": "b9e858175d3a7dbb49d1b00e9296ab002cbd24eaf251bbdaada47851eb35ac7e",
+   "pool": "pool/ops/tanh_linear.py",
+   "stripped_dot_precision": false
+  },
+  "triton_linear_activation.py": {
+   "source": "bench/triton_linear_activation.py",
+   "sha256": "f2dfbb30c17a5b43149dc0646ef5f1f96b348ebe4dbd4206a7f5ae0da4a18cd6",
+   "pool": "pool/ops/triton_linear_activation.py",
+   "stripped_dot_precision": false
+  },
+  "tanh.py": {
+   "source": "hidden/tanh.py",
+   "sha256": "459a0bc3d463b8c2a454c40d0c4ccdd6771a011d2df89cf97e02e836ee22416d",
+   "pool": "pool/ops/tanh.py",
+   "stripped_dot_precision": false
+  },
+  "l2_norm_triton1.py": {
+   "source": "medium/l2_norm_triton1.py",
+   "sha256": "cad8cfffbbc381368178120ff15ebf85326977aed0418ff4c51fcfad4c65cece",
+   "pool": "pool/ops/l2_norm_triton1.py",
+   "stripped_dot_precision": false
+  },
+  "swiglu_fwd.py": {
+   "source": "medium/swiglu_fwd.py",
+   "sha256": "c2fdc792f04bf5f9029cc3c27a74717ff69778402fd6648e39db2122533663b9",
+   "pool": "pool/ops/swiglu_fwd.py",
+   "stripped_dot_precision": false
+  }
+ }
+}
