@@ -1,0 +1,14 @@
+{
+  "schema": "a100c-paired-cases/v1",
+  "note": "The paired measurement set, maintained at each round's close. Latest: the loop-rotation round (2026-11-16). baseline_per_call is that round's default-configuration per-call guest dynamic instruction count (the RECORD's 'default' column); the next round's delta table compares its default configuration against these until the file is refreshed. Names follow the rounds' evidence directories (attn/fd2/lindrop/matmul16/sm17/sm97/softmax/synth).",
+  "cases": [
+    {"name": "attn", "operator": "suite/perf/attention_forward_triton.py", "shape": [4, 4, 32, 64], "dtype": "float16", "baseline_per_call": 14822471.2},
+    {"name": "fd2", "operator": "suite/perf/flash_decode.py", "shape": [2, 2, 32, 32], "dtype": "bfloat16", "baseline_per_call": 106606.8},
+    {"name": "lindrop", "operator": "suite/dev/linear_dropout_softmax_kernel.py", "shape": [16, 128, 128], "dtype": "float16", "baseline_per_call": 6610031.0},
+    {"name": "matmul16", "operator": "suite/perf/matmul.py", "shape": [16, 16, 16], "dtype": "float16", "baseline_per_call": 22085.4},
+    {"name": "sm17", "operator": "suite/dev/softmax_single_block_forward_kernel.py", "shape": [20, 17], "dtype": "float16", "baseline_per_call": 73059.6},
+    {"name": "sm97", "operator": "suite/dev/softmax_kernel_inner.py", "shape": [97], "dtype": "float16", "baseline_per_call": 8131.6},
+    {"name": "softmax", "operator": "suite/perf/softmax_log.py", "shape": [4, 97], "dtype": "float32", "baseline_per_call": 119083.0},
+    {"name": "synth", "operator": "suite/dev/synthesis_kernel.py", "shape": [1, 4, 16, 64], "dtype": "float32", "baseline_per_call": 203396.0}
+  ]
+}
