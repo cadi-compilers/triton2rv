@@ -1505,8 +1505,14 @@ def _promote_loop_bases(fn: mir.MFunction, alloc: Allocation,
         # to the loop body
         groups: Dict[Tuple[int, int], List[mir.MOp]] = {}
         site_ws: Dict[int, mir.VReg] = {}
-        for bn in body:
-            for op in byname[bn].ops:
+        # deterministic order: the function's own block order (a set of
+        # block NAMES iterates under hash randomization -- the group->
+        # slot numbering would differ per process and break the
+        # emission-determinism property)
+        for blk in fn.blocks:
+            if blk.name not in body:
+                continue
+            for op in blk.ops:
                 if op.opcode != "sadd" or len(op.operands) != 2 \
                         or not op.results or op.results[0].rid in touched:
                     continue
@@ -1549,14 +1555,17 @@ def _promote_loop_bases(fn: mir.MFunction, alloc: Allocation,
                     continue
                 groups.setdefault((ws.rid, value), []).append(op)
                 site_ws[id(op)] = ws
-        for (ws_rid, value), sites in groups.items():
+        for (ws_rid, value) in sorted(groups):
+            sites = groups[(ws_rid, value)]
             slot = len(alloc.slots)
             alloc.slots.append(8)
             first = sites[0]
             first_blk = None
-            for bn in body:
-                if any(o is first for o in byname[bn].ops):
-                    first_blk = byname[bn]
+            for blk in fn.blocks:
+                if blk.name not in body:
+                    continue
+                if any(o is first for o in blk.ops):
+                    first_blk = blk
                     break
             # the fill: the first site's sconst+sadd move to the entry
             # block, followed by the spill
@@ -1579,8 +1588,9 @@ def _promote_loop_bases(fn: mir.MFunction, alloc: Allocation,
                         remove_ids.add(id(k2))
             # uses of every site's sadd result -> per-block sreload
             result_rids = {st.results[0].rid for st in sites}
-            for bn in list(body):
-                blk = byname[bn]
+            for blk in fn.blocks:
+                if blk.name not in body:
+                    continue
                 new_ops = [o for o in blk.ops if id(o) not in remove_ids]
                 uses_here = any(
                     set(x.rid for x in o.operands) & result_rids
@@ -1590,7 +1600,7 @@ def _promote_loop_bases(fn: mir.MFunction, alloc: Allocation,
                 if not uses_here:
                     blk.ops = new_ops
                     continue
-                fresh = mir.VReg(mir.I64, name=f"lsp{slot}.{bn}",
+                fresh = mir.VReg(mir.I64, name=f"lsp{slot}.{blk.name}",
                                  loc=first.loc)
                 ins = mir.MOp("sreload", [], [fresh],
                               attrs={"slot": slot}, loc=first.loc)
