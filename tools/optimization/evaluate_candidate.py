@@ -179,7 +179,10 @@ def stage_one(scan, row, seed: int, overrides: dict):
         staged = device.stage_case(case)
         executable = Path(staged.artifact.executable)
         meta = json.loads((executable.parent / "artifact.json").read_text())
-    return cache_facts(meta["key"])
+        cache_hit = bool(getattr(staged.artifact, "cache_hit", False))
+    facts = cache_facts(meta["key"])
+    facts["cache_hit"] = cache_hit
+    return facts
 
 
 def stream_diff(default_stream, switched_stream):
@@ -241,8 +244,29 @@ def step_census(case_defs, rows, scan, args, verdict):
         entry["stream_diff"] = stream_diff(
             instruction_stream(Path(default["cache_entry"]) / "program.S"),
             instruction_stream(Path(switched["cache_entry"]) / "program.S"))
+        # compile-time visibility: the pass's own cost is part of the rule's
+        # profitability (two rounds learned compile-time blowups only from
+        # full-input TIMEOUTs).  The stored compile_ms is the ORIGINAL
+        # compile of each cache entry, so a fresh/cached mix is not a
+        # comparable pair; the binding check for a rule remains a cold
+        # compile of the heaviest identity (the gdn2 pattern).
+        entry["compile_ms"] = {
+            "default": default.get("compile_ms"),
+            "switched": switched.get("compile_ms"),
+            "cache_hit": {"default": default.get("cache_hit"),
+                          "switched": switched.get("cache_hit")},
+            "note": "comparable only when both entries were built in the "
+                    "same session or both carry their original compile; "
+                    "the binding compile-time check is a cold compile of "
+                    "the heaviest identity",
+        }
+        if isinstance(entry["compile_ms"]["default"], (int, float)) \
+                and isinstance(entry["compile_ms"]["switched"], (int, float)):
+            entry["compile_ms"]["delta"] = (entry["compile_ms"]["switched"]
+                                            - entry["compile_ms"]["default"])
         verdict["cases"][name]["census"] = entry
         diff = entry["stream_diff"]
+        cm = entry["compile_ms"]
         print(f"[census] {name}: key {default['key'][:12]} vs "
               f"{switched['key'][:12]} ({entry['identity_gate']}); "
               f"specialization {default['identity']}; stream "
@@ -250,6 +274,11 @@ def step_census(case_defs, rows, scan, args, verdict):
               + (" (identical -- the rule does not change this case's "
                  "emission)" if diff["identical"] else ""),
               flush=True)
+        print(f"[census] {name}: compile_ms default {cm['default']} / "
+              f"switched {cm['switched']}"
+              + (f" (delta {cm['delta']:+d}ms)" if "delta" in cm else "")
+              + f"; cache_hit {cm['cache_hit']['default']}/"
+              f"{cm['cache_hit']['switched']}", flush=True)
 
 
 def step_offcontrol(case_defs, verdict, args):
