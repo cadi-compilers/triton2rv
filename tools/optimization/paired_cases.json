@@ -1,6 +1,6 @@
 {
   "schema": "a100c-paired-cases/v1",
-  "note": "The paired measurement set, maintained at each round's close. Latest: the free-exploration round (2026-11-16: immediate fold + staging splat CSE, both default on). baseline_per_call is that round's default-configuration per-call guest dynamic instruction count; baseline_program_region is the same configuration's deterministic program-region total (sum of program_region.origins_per_call) -- small-case comparisons judge on it. The next round's delta table compares its default configuration against these until the file is refreshed.",
+  "note": "The paired measurement set, maintained at each round's close. Latest: the vsl-deaddst round (2026-11-16: the dead-vl exact-dedup widening, default on, A100C_VSL_DEADDST=off restores). baseline_per_call is that round's default-configuration per-call guest dynamic instruction count; baseline_program_region is the same configuration's deterministic program-region total (sum of program_region.origins_per_call) -- small-case comparisons judge on it. The next round's delta table compares its default configuration against these until the file is refreshed.",
   "cases": [
     {
       "name": "attn",
@@ -12,8 +12,8 @@
         64
       ],
       "dtype": "float16",
-      "baseline_per_call": 13448772.2,
-      "baseline_program_region": 12252835.0
+      "baseline_per_call": 13018712.0,
+      "baseline_program_region": 11822755.0
     },
     {
       "name": "fd2",
@@ -25,8 +25,8 @@
         32
       ],
       "dtype": "bfloat16",
-      "baseline_per_call": 104328.4,
-      "baseline_program_region": 78388.0
+      "baseline_per_call": 102988.0,
+      "baseline_program_region": 77056.0
     },
     {
       "name": "lindrop",
@@ -37,8 +37,8 @@
         128
       ],
       "dtype": "float16",
-      "baseline_per_call": 6179697.4,
-      "baseline_program_region": 5942245.0
+      "baseline_per_call": 6124940.8,
+      "baseline_program_region": 5887477.0
     },
     {
       "name": "matmul16",
@@ -49,8 +49,8 @@
         16
       ],
       "dtype": "float16",
-      "baseline_per_call": 21599.2,
-      "baseline_program_region": 13893.0
+      "baseline_per_call": 21439.6,
+      "baseline_program_region": 13733.0
     },
     {
       "name": "sm17",
@@ -60,8 +60,8 @@
         17
       ],
       "dtype": "float16",
-      "baseline_per_call": 69211.0,
-      "baseline_program_region": 57015.0
+      "baseline_per_call": 67547.6,
+      "baseline_program_region": 55360.0
     },
     {
       "name": "sm97",
@@ -70,8 +70,8 @@
         97
       ],
       "dtype": "float16",
-      "baseline_per_call": 8033.6,
-      "baseline_program_region": 6155.0
+      "baseline_per_call": 7688.2,
+      "baseline_program_region": 6023.0
     },
     {
       "name": "softmax",
@@ -81,8 +81,8 @@
         97
       ],
       "dtype": "float32",
-      "baseline_per_call": 117436.0,
-      "baseline_program_region": 89525.0
+      "baseline_per_call": 116540.0,
+      "baseline_program_region": 88629.0
     },
     {
       "name": "synth",
@@ -94,8 +94,8 @@
         64
       ],
       "dtype": "float32",
-      "baseline_per_call": 191721.0,
-      "baseline_program_region": 126254.0
+      "baseline_per_call": 190339.0,
+      "baseline_program_region": 124670.0
     }
   ]
 }

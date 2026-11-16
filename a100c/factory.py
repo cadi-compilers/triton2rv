@@ -269,7 +269,8 @@ class FactoryCompiler(Compiler):
                 selection=selection, header=header,
                 branch_fuse=self.options.branch_fuse,
                 edge_reload_defer=self.options.edge_reload_defer,
-                imm_fold=self.options.imm_fold)
+                imm_fold=self.options.imm_fold,
+                vsl_deaddst=self.options.vsetvli_dead_dst_dedup)
         except emit_mod.EmissionError as exc:
             raise PipelineError(exc.loc, f"emission:{exc.construct}",
                                 exc.message) from None
