@@ -1659,13 +1659,35 @@ class _Emitter:
     def _spill_addr_gpr(self, op: mir.MOp) -> Tuple[str, List[str]]:
         """A GPR usable as a spill/reload address: a free caller-saved
         one when it exists, else any caller-saved one saved to the
-        dedicated slot first (and restored by the returned epilogue)."""
+        dedicated slot first (and restored by the returned epilogue).
+
+        The scratch must differ from the op's OWN scalar physical
+        registers: the >2047 store sequence computes the address into
+        the scratch and then stores the operand through it -- a scratch
+        that IS the operand's register stores the address instead of
+        the value (the loop-slot-promote round's 220 fresh scalar slots
+        pushed frames past 2047 for the first time and exposed exactly
+        this collision on flash_varlen: `sd t0, 0(t0)` wrote sp+2056
+        where the value belonged)."""
+        exclude = set()
+        for r in list(op.operands) + list(op.results):
+            if not r.is_vector():
+                try:
+                    exclude.add(self.phys(r))
+                except Exception:  # noqa: BLE001 -- unassigned: nothing
+                    pass            # to exclude (the phys() refusal)
         free = self._free_gpr()
-        if free is not None:
+        if free is not None and free not in exclude:
             return free, []
         order = [f"t{i}" for i in range(7)] + [f"a{i}" for i in range(1, 8)]
-        reg = order[0]
-        return reg, [f"ld {reg}, {self._spill_addr_slot}(sp)"]
+        for reg in order:
+            if reg not in exclude:
+                return reg, [f"ld {reg}, {self._spill_addr_slot}(sp)"]
+        raise EmissionError(
+            op.loc, "spill",
+            "no caller-saved GPR outside the op's own registers is "
+            "available as the spill-address scratch (a located refusal "
+            "-- never a wrong store)")
 
     def _restore_region(self, region, op: mir.MOp) -> None:
         """Re-establish the region a spill/reload vtype switch displaced
