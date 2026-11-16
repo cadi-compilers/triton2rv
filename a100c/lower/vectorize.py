@@ -1035,11 +1035,24 @@ class SliceLowering:
 
         def _splat(value: int, hint: str) -> mir.VReg:
             # the decomposition constants follow the index class (i64
-            # scalars at the wide class -- s2v at e64 takes the GPR)
+            # scalars at the wide class -- s2v at e64 takes the GPR).
+            # OPT-S2V-CSE: the same decomposition constant in the same
+            # block and region is ONE value (two axes sharing a stride
+            # or extent re-splat what the block already holds); the
+            # (value, type, active-region) key follows the splat
+            # cache's own rule
+            if ctx.local_materialization and ctx.active_region is not None:
+                key = (int(value), ity, ctx.active_region)
+                hit = ctx._splat_cache.get(key)
+                if hit is not None:
+                    return hit
             c = ctx.const(int(value),
                           mir.ScalarType(ity.sew, signed=True), loc)
-            return ctx.emit(mir.MOp(
+            res = ctx.emit(mir.MOp(
                 "s2v", [c], [ctx.vreg(ity, hint=hint, loc=loc)], loc=loc))
+            if ctx.local_materialization and ctx.active_region is not None:
+                ctx._splat_cache[key] = res
+            return res
 
         acc: Optional[mir.VReg] = None
         for b_ax in range(n):
@@ -6734,10 +6747,28 @@ class SliceLowering:
     def _staging_const(self, ctx: _Ctx, value: int, vl: int, loc) -> mir.VReg:
         ity = self._staging_idx_type(vl)
         self._vregion(ctx, ity, loc, vl=vl)
+        # OPT-S2V-CSE: the same staging constant in the same block and
+        # region is ONE value -- the index decomposition asks for
+        # /stride and %extent over the same axes repeatedly (the
+        # measured lsc1/lsc3 duplicate class: one s2v per staging
+        # block was pure re-splatting of a constant the block already
+        # held).  The reuse extends a live range inside the block only;
+        # the (value, type, active-region) key follows the splat
+        # cache's own rule -- a different-vl reuse would read tail
+        # lanes a ta,ma splat never wrote.
+        key = None
+        if ctx.local_materialization and ctx.active_region is not None:
+            key = (int(value), ity, ctx.active_region)
+            hit = ctx._splat_cache.get(key)
+            if hit is not None:
+                return hit
         sty = mir.ScalarType(ity.sew, signed=True)
         kreg = ctx.const(value, sty, loc)
-        return ctx.emit(mir.MOp(
+        res = ctx.emit(mir.MOp(
             "s2v", [kreg], [ctx.vreg(ity, hint="lsc", loc=loc)], loc=loc))
+        if key is not None:
+            ctx._splat_cache[key] = res
+        return res
 
     def _staging_vbin(self, ctx: _Ctx, op: str, a: mir.VReg, b: mir.VReg,
                       vl: int, loc) -> mir.VReg:
@@ -8836,9 +8867,27 @@ class SliceLowering:
                 return
             vtype = self._value_vtype(op.results[0].type)
             switched = self._open_region(ctx, vtype, loc)
-            reg = ctx.emit(mir.MOp(
-                "s2v", [operand],
-                [ctx.vreg(vtype, hint="splat", loc=loc)], loc=loc))
+            # OPT-S2V-CSE: a broadcast of a CONSTANT scalar in a block
+            # whose region already holds that splat reuses it (the
+            # measured splat5/ids7 class: the broadcast path and the
+            # ids helper splatting the same constant); runtime scalars
+            # keep a fresh splat (no value to key on)
+            reg = None
+            if ctx.local_materialization and ctx.active_region is not None:
+                bits = ctx._const_value_of.get(operand.rid)
+                if bits is not None:
+                    key = (bits, vtype, ctx.active_region)
+                    reg = ctx._splat_cache.get(key)
+            if reg is None:
+                reg = ctx.emit(mir.MOp(
+                    "s2v", [operand],
+                    [ctx.vreg(vtype, hint="splat", loc=loc)], loc=loc))
+                if ctx.local_materialization \
+                        and ctx.active_region is not None:
+                    bits = ctx._const_value_of.get(operand.rid)
+                    if bits is not None:
+                        ctx._splat_cache[(bits, vtype,
+                                          ctx.active_region)] = reg
             if switched:
                 self._restore_region(ctx, loc)
             self._bind_result(op, reg)
