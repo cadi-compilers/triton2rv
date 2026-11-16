@@ -1,8 +1,10 @@
 """MIR-CFG loop analysis and the mir-optimize stage's passes.
 
 The WIRED pass (the declared mir-optimize stage, between lowering and
-legalisation; OPT-IN -- ``A100C_MIRPASS_PRED=on``; the measured reason is
-on the CompileOptions field):
+legalisation; DEFAULT ON since the allocator-stability round -- the
+arg<->param coalescing preference in the allocator removed the coloring
+perturbation that kept it opt-in; ``A100C_MIRPASS_PRED=off`` restores
+the head-test form; the measured basis is on the CompileOptions field):
 
 * **mir-loop-predicate -- counted/while-loop rotation.**  The lowering's
    loop form is a head-test loop: ``head(i, carried...) { c = i < upper;
@@ -16,7 +18,9 @@ on the CompileOptions field):
    back-edge values, at the body's end), and the head block disappears.
    Per iteration, one unconditional jump and one block are removed; the
    emitter's compare+branch fusion (OPT-BRANCH-FUSE) applies to both new
-   compare+branch pairs.  Legality is structural: a unique preheader, a
+   compare+branch pairs, and the allocator's coalescing preference puts
+   each rotated back edge's carried pair on one register so the branch
+   needs no move stub.  Legality is structural: a unique preheader, a
    single body block whose terminator is the single back edge, the
    head's ops exactly the condition computation (empty, or sconst
    materializations feeding one slt/sltu over head params and

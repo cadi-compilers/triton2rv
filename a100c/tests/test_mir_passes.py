@@ -4,11 +4,13 @@ loop-predicate round): the mir-loop-predicate rotation at the MIR level
 and, through the real pipeline, the stage's opt-in switch, the
 edge-reload deferral it composes with, and executed equivalence.
 
-The pass (A100C_MIRPASS_PRED=on, DEFAULT OFF -- the CompileOptions field
-records the measured reason): head-test loops become guarded do-while
-loops -- the preheader evaluates the condition on the initial values
-once (zero-trip safety preserved), the body's back edge becomes the
-conditional branch, the head block disappears.
+The pass (DEFAULT ON since the allocator-stability round -- the
+allocator's arg<->param coalescing preference removed the measured
+opt-in blocker; A100C_MIRPASS_PRED=off restores the head-test form):
+head-test loops become guarded do-while loops -- the preheader
+evaluates the condition on the initial values once (zero-trip safety
+preserved), the body's back edge becomes the conditional branch, the
+head block disappears.
 
 Checks (each must hold for exit 0):
 
@@ -21,9 +23,10 @@ Checks (each must hold for exit 0):
     brc does not read params[0]) keep the original form, counted;
   * mp-witness-broken-rotation: a rotation with a dropped edge arg is
     rejected by the MIR verifier -- the structural check is load-bearing;
-  * mp-stage-opt-in: through the real pipeline the stage is off by
-    default (stats {"enabled": False}, no stage dump) and rotates when
-    enabled, under a distinct cache key;
+  * mp-stage-on-by-default / mp-stage-off-opts-out: through the real
+    pipeline the stage rotates by default and the explicit opt-out
+    keeps the original form (stats {"enabled": False}, no stage dump),
+    under a distinct cache key;
   * mp-execution-match: a loop-bearing case executes and compares PASS
     under its original policy at 1 and 4 workers in BOTH configurations;
   * mp-edge-reload-deferred: with the deferral on, a tail reload feeding
@@ -253,9 +256,13 @@ def pipeline_checks():
 
     with tempfile.TemporaryDirectory(prefix="a100c-mir-passes-") as temp:
         results = {}
-        for label, opts in (("off", CompileOptions(cache_dir=temp)),
-                            ("on", CompileOptions(
-                                cache_dir=temp, mir_loop_predicate=True))):
+        # the default is ON since the allocator-stability round (the
+        # coalescing preference removed the opt-in blocker); "off" is
+        # the explicit opt-out
+        for label, opts in (("off", CompileOptions(
+                                    cache_dir=temp,
+                                    mir_loop_predicate=False)),
+                            ("on", CompileOptions(cache_dir=temp))):
             comp = FactoryCompiler(options=opts)
             staged = NativeExecutableDevice(comp, threads=1).stage_case(case)
             entry = Path(staged.artifact.executable).parent
@@ -266,15 +273,15 @@ def pipeline_checks():
             results[label] = (entry, stats, heads, art, staged)
         off_entry, off_stats, off_heads, off_art, off_staged = results["off"]
         on_entry, on_stats, on_heads, on_art, on_staged = results["on"]
-        check("mp-stage-off-by-default",
-              off_stats == {"mir-loop-predicate": {"enabled": False}}
-              and not (off_entry / "stage.mir.optimized.txt").exists(),
-              str(off_stats))
-        check("mp-stage-opt-in-rotates",
+        check("mp-stage-on-by-default",
               on_stats.get("mir-loop-predicate", {}).get("rotated", 0) >= 20
               and on_heads < off_heads
               and (on_entry / "stage.mir.optimized.txt").exists(),
-              f"on stats={on_stats} heads {off_heads}->{on_heads}")
+              f"default stats={on_stats} heads {off_heads}->{on_heads}")
+        check("mp-stage-off-opts-out",
+              off_stats == {"mir-loop-predicate": {"enabled": False}}
+              and not (off_entry / "stage.mir.optimized.txt").exists(),
+              str(off_stats))
         check("mp-distinct-cache-keys",
               on_entry.name != off_entry.name
               and on_art["sha256"] != off_art["sha256"])

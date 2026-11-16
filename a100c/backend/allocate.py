@@ -36,6 +36,16 @@ each use -- and coloring restarts (bounded rounds).  Vector groups spill
 through whole-register transfers, preserving every byte without changing
 VL/VTYPE, including runtime and zero AVL. Masks remain a located refusal
 (a bounded, declared refusal, see ABSENT_FORMS).
+
+The greedy coloring's candidate order carries the arg<->param coalescing
+preference (OPT-ARG-COALESCE, default on; ``A100C_ARG_COALESCE=off``
+restores the unhinted order byte for byte): a block parameter and the
+position-matched argument of an incoming edge have no interference edge
+between them, and the emitter's per-edge parallel move between them
+vanishes exactly when the two land on one physical register -- the hint
+tries that register first, gated by every existing legality check.  This
+is the allocator-stability term the loop-rotation round's measured NET
+asked for (attention's +120k mv/call coloring perturbation class).
 """
 from __future__ import annotations
 
@@ -395,14 +405,72 @@ def _all_values(fn: mir.MFunction) -> List[mir.VReg]:
     return out
 
 
+def _coalesce_hints(fn: mir.MFunction) -> Dict[int, List[int]]:
+    """rid -> ordered buddy rids for the arg<->param coalescing preference.
+
+    A block parameter and the position-matched argument of an incoming
+    edge have NO interference edge between them (branch args interfere
+    with the co-args of their own edge, block params with the co-params
+    of their own block entry, and a param is a def at its own block's
+    entry so it is never live-in there) -- the emitter's parallel move
+    between the two vanishes exactly when they land on one physical
+    register.  The greedy order has no term for that coincidence, so it
+    happens by luck; this map is the term.  Back-edge buddies come first
+    (a loop's carried edge executes per iteration, its entry edge once),
+    by the same reverse-order back-edge test ``_loop_depths`` uses.
+    """
+    index = {b.name: i for i, b in enumerate(fn.blocks)}
+    by_name = {b.name: b for b in fn.blocks}
+    back: Dict[int, List[int]] = {}
+    fwd: Dict[int, List[int]] = {}
+
+    def pair(a: int, p: int, bucket: Dict[int, List[int]]) -> None:
+        lst = bucket.setdefault(a, [])
+        if p not in lst:
+            lst.append(p)
+        lst = bucket.setdefault(p, [])
+        if a not in lst:
+            lst.append(a)
+
+    for b in fn.blocks:
+        for target_name, args in b.branch_args().items():
+            tgt = by_name.get(target_name)
+            if tgt is None or len(args) != len(tgt.params):
+                continue
+            is_back = (target_name in index
+                       and index[target_name] <= index[b.name])
+            for arg, param in zip(args, tgt.params):
+                if arg.rid != param.rid:
+                    pair(arg.rid, param.rid, back if is_back else fwd)
+    hints: Dict[int, List[int]] = {}
+    for rid in set(back) | set(fwd):
+        buddies = back.get(rid, []) + fwd.get(rid, [])
+        if buddies:
+            hints[rid] = buddies
+    return hints
+
+
 def _try_color(fn: mir.MFunction, target: TargetModel,
-               fixed: Dict[int, str]) -> Tuple[Optional[Dict[int, str]],
-                                               Optional[mir.VReg]]:
+               fixed: Dict[int, str],
+               coalesce_hints: Optional[Dict[int, List[int]]] = None,
+               counters: Optional[Dict[str, int]] = None
+               ) -> Tuple[Optional[Dict[int, str]], Optional[mir.VReg]]:
     """Greedy graph coloring by spill weight.
 
     Returns (assignment, None) on success or (None, failing_value) when a
     value cannot be colored -- the failing value is the spill victim the
-    caller splits (targeting the actual pressure, not a guess)."""
+    caller splits (targeting the actual pressure, not a guess).
+
+    ``coalesce_hints`` (OPT-ARG-COALESCE) biases the candidate order: a
+    value with a position-matched buddy across a branch edge (a block
+    param and its incoming arg, or an edge arg and its target param)
+    tries the buddy's already-assigned register first.  Every existing
+    legality check still gates the choice (interference, avoid sets,
+    span/alignment, the T042 mask-group forms); a blocked hint falls
+    through to the normal order, so the hint can only choose among
+    registers the plain greedy could have chosen anyway -- never a
+    coloring the unhinted pass would reject.
+    """
     graph, avoid = _interference(fn)
     use_counts: Dict[int, int] = {}
     for b in fn.blocks:
@@ -480,6 +548,24 @@ def _try_color(fn: mir.MFunction, target: TargetModel,
         else:
             return None, reg        # an unalignable implied width
         chosen = None
+        # OPT-ARG-COALESCE: the position-matched buddies' registers first
+        # (back-edge buddies before entry-edge ones); every check below
+        # still gates the choice, so a blocked or class-illegal hint just
+        # falls through to the normal candidate order
+        preferred: List[str] = []
+        if coalesce_hints is not None and coalesce_hints.get(reg.rid):
+            for buddy in coalesce_hints[reg.rid]:
+                name = assignment.get(buddy)
+                if name is not None and name not in preferred:
+                    preferred.append(name)
+            if preferred:
+                base_name = (lambda idx: _phys_name(reg, idx)) if span == 1 \
+                    else (lambda idx: f"v{idx}")
+                by_name = {base_name(idx): idx for idx in candidates}
+                hinted = [by_name[n] for n in preferred if n in by_name]
+                if hinted:
+                    candidates = hinted + [idx for idx in candidates
+                                           if idx not in set(hinted)]
         for idx in candidates:
             names = ([_phys_name(reg, idx)] if span == 1
                      else [f"v{idx + k}" for k in range(span)])
@@ -519,6 +605,22 @@ def _try_color(fn: mir.MFunction, target: TargetModel,
         if chosen is None:
             return None, reg
         assignment[reg.rid] = chosen
+        # the hint's own accounting (per spill round, aggregated by the
+        # caller): fired / blocked (a colored buddy existed but the
+        # checks or the class rejected every hinted register) / uncolored
+        # (every buddy colors later -- its own coloring may still hint
+        # off this value)
+        if counters is not None and coalesce_hints is not None \
+                and coalesce_hints.get(reg.rid):
+            if chosen in preferred:
+                counters["coalesce_fired"] = \
+                    counters.get("coalesce_fired", 0) + 1
+            elif preferred:
+                counters["coalesce_declined_blocked"] = \
+                    counters.get("coalesce_declined_blocked", 0) + 1
+            else:
+                counters["coalesce_declined_uncolored"] = \
+                    counters.get("coalesce_declined_uncolored", 0) + 1
     return assignment, None
 
 
@@ -1137,7 +1239,9 @@ def _pick_victim(fn: mir.MFunction, fixed: Dict[int, str],
 
 
 def _allocate_function(module: mir.MModule, fn: mir.MFunction,
-                       target: TargetModel, alloc: Allocation) -> None:
+                       target: TargetModel, alloc: Allocation,
+                       arg_coalesce: bool = True,
+                       counters: Optional[Dict[str, int]] = None) -> None:
     fixed: Dict[int, str] = {}
     for b in fn.blocks:
         for op in b.ops:
@@ -1161,7 +1265,13 @@ def _allocate_function(module: mir.MModule, fn: mir.MFunction,
     #: are never victims again (T029's convergence repair)
     remat_products: Set[int] = set()
     while True:
-        assignment, failed = _try_color(fn, target, fixed)
+        # the hint map is rebuilt each round: spill splits replace edge
+        # args with fresh reload vregs, and the preference must follow
+        # the CURRENT arg/param pairs
+        hints = _coalesce_hints(fn) if arg_coalesce else None
+        assignment, failed = _try_color(fn, target, fixed,
+                                        coalesce_hints=hints,
+                                        counters=counters)
         if assignment is not None:
             alloc.assignment.update(assignment)
             implied = _index_implied_groups(fn)
@@ -1316,11 +1426,20 @@ def _check_group_overlap(fn: mir.MFunction, alloc: "Allocation") -> None:
                                 "instruction)")
 
 
-def allocate(module: mir.MModule, target: TargetModel) -> Allocation:
-    """Allocate every function in the module; returns the Allocation."""
+def allocate(module: mir.MModule, target: TargetModel,
+             arg_coalesce: bool = True) -> Allocation:
+    """Allocate every function in the module; returns the Allocation.
+
+    ``arg_coalesce`` (OPT-ARG-COALESCE, default on; A100C_ARG_COALESCE=off
+    restores the unhinted candidate order byte for byte) biases the
+    greedy coloring's candidate order with the arg<->param coalescing
+    preference -- see :func:`_coalesce_hints`.
+    """
     alloc = Allocation()
+    counters: Dict[str, int] = {}
     for fn in module.functions:
-        _allocate_function(module, fn, target, alloc)
+        _allocate_function(module, fn, target, alloc,
+                           arg_coalesce=arg_coalesce, counters=counters)
         _check_group_overlap(fn, alloc)
     vec_indices: Set[int] = set()
     for rid, name in alloc.assignment.items():
@@ -1339,6 +1458,12 @@ def allocate(module: mir.MModule, target: TargetModel) -> Allocation:
         "frame_bytes": alloc.frame_bytes(),
         "spill_rounds_bound": 64,
     }
+    if arg_coalesce:
+        stats["coalesce_fired"] = counters.get("coalesce_fired", 0)
+        stats["coalesce_declined_blocked"] = \
+            counters.get("coalesce_declined_blocked", 0)
+        stats["coalesce_declined_uncolored"] = \
+            counters.get("coalesce_declined_uncolored", 0)
     alloc.stats = stats
     module.meta["allocation"] = stats
     return alloc
