@@ -637,7 +637,8 @@ class _Emitter:
     def __init__(self, module: mir.MModule, selection: Dict[int, Selected],
                  allocation: Allocation, target: TargetModel,
                  workspace: Tuple[int, int], header: List[str],
-                 branch_fuse: bool = True, edge_reload_defer: bool = True):
+                 branch_fuse: bool = True, edge_reload_defer: bool = True,
+                 imm_fold: bool = True):
         self.module = module
         self.selection = selection
         self.alloc = allocation
@@ -650,6 +651,9 @@ class _Emitter:
         #: the edge-reload deferral's switch (A100C_EDGE_RELOAD=off
         #: restores the before-the-branch reload placement)
         self.edge_reload_defer = edge_reload_defer
+        #: the immediate fold's switch (A100C_IMM_FOLD=off restores the
+        #: materialize-then-add pair)
+        self.imm_fold = imm_fold
         self.repertoire = DEFAULT_REPERTOIRE
         self.lines: List[str] = []
         self.label_of = {b.name: f".L{b.name}" for fn in module.functions
@@ -735,6 +739,70 @@ class _Emitter:
                         self._fuse_brc[id(mop)] = (
                             prev.operands[0], prev.operands[1],
                             prev.opcode == "sltu")
+
+        #: OPT-IMM-FOLD: the sadd/ssub whose LAST operand is a
+        #: single-use sconst positioned immediately before it in the
+        #: block's op order (the lowering's own materialize-then-add
+        #: pattern and the allocator's per-use remat products alike).
+        #: The constant folds into the consumer's I-format immediate
+        #: (addi/addiw), eliminating the li -- the sconst's write
+        #: disappears together with its only read.  The single-use
+        #: proof is the module-wide def-use count (the branch-fuse
+        #: proof: a textual census cannot see cross-block readers and
+        #: the allocator recycles physical registers); the emitted-pair
+        #: verification at the consumer makes the rewrite decline
+        #: loudly if anything separated the pair.
+        self._imm_fold_consumer: Dict[int, tuple] = {}
+        self.imm_fold_stats: Dict[str, int] = {}
+        if imm_fold:
+            use_counts = {}
+            for fn in module.functions:
+                for b in fn.blocks:
+                    for mop in b.ops:
+                        for v in mop.operands:
+                            use_counts[v.rid] = use_counts.get(v.rid, 0) + 1
+                        for key in ("args", "true_args", "false_args"):
+                            for v in mop.attrs.get(key, ()):
+                                use_counts[v.rid] = use_counts.get(v.rid, 0) + 1
+            for fn in module.functions:
+                for b in fn.blocks:
+                    ops = b.ops
+                    for i in range(len(ops) - 1):
+                        prev, mop = ops[i], ops[i + 1]
+                        if prev.opcode != "sconst" or not prev.results:
+                            continue
+                        if mop.opcode not in ("sadd", "ssub") \
+                                or len(mop.operands) < 2:
+                            # a compare consumer declines: its fused
+                            # branch form needs the register
+                            if prev.opcode == "sconst" and mop.opcode in (
+                                    "slt", "sltu"):
+                                self.imm_fold_stats["declined_consumer"] = \
+                                    self.imm_fold_stats.get(
+                                        "declined_consumer", 0) + 1
+                            continue
+                        if mop.operands[-1].rid != prev.results[0].rid:
+                            continue
+                        value = prev.attrs.get("value")
+                        if not isinstance(value, int):
+                            continue
+                        if use_counts.get(prev.results[0].rid, 0) != 1:
+                            self.imm_fold_stats["declined_multi_use"] = \
+                                self.imm_fold_stats.get(
+                                    "declined_multi_use", 0) + 1
+                            continue
+                        # the I-format immediate window: -2048..2047 for
+                        # the add class, -2047..2047 for the sub class
+                        # (so -K also encodes)
+                        lo, hi = ((-2047, 2047) if mop.opcode == "ssub"
+                                  else (-2048, 2047))
+                        if not lo <= value <= hi:
+                            self.imm_fold_stats["declined_range"] = \
+                                self.imm_fold_stats.get(
+                                    "declined_range", 0) + 1
+                            continue
+                        self._imm_fold_consumer[id(mop)] = (
+                            value, mop.opcode == "ssub")
 
     # -- frame ------------------------------------------------------------
     def _layout(self) -> Tuple[Dict[int, int], Optional[int]]:
@@ -1445,6 +1513,42 @@ class _Emitter:
         if code in ("vspill", "vreload"):
             self._emit_vector_spill(op)
             return
+        # OPT-IMM-FOLD: a sadd/ssub whose rs2 is the single-use sconst
+        # emitted immediately before it becomes the I-format immediate
+        # form and the li line is retired into an annotation.  The
+        # emitted-pair verification is physical: the previous emitted
+        # line must be exactly the expected li (anything interposed --
+        # a scheduling pass, a future emission change -- declines here
+        # and keeps both instructions).
+        if code in ("sadd", "ssub") and self.imm_fold \
+                and id(op) in self._imm_fold_consumer:
+            value, is_sub = self._imm_fold_consumer[id(op)]
+            selected = self.selection.get(op.index)
+            mnemonic = selected.entry.mnemonic if selected else None
+            if mnemonic in ("add", "addw", "sub", "subw"):
+                src_reg = self.phys(op.operands[0])
+                const_reg = self.phys(op.operands[-1])
+                dst_reg = self.phys(op.results[0]) if op.results else None
+                # add rd, rs, K -> addi rd, rs, K;
+                # sub rd, rs, K -> addi rd, rs, -K
+                imm = -value if is_sub else value
+                expected_li = f"li {const_reg}, {value}"
+                last = self.lines[-1].split("#", 1)[0].strip() \
+                    if self.lines else ""
+                if dst_reg is not None and last == expected_li \
+                        and -2048 <= imm <= 2047:
+                    self.lines.pop()
+                    note = (f"    # [peephole-immfold] li {const_reg}, "
+                            f"{value} folded into the immediate")
+                    self.lines.append(note)
+                    self.emit(
+                        f"{'addiw' if mnemonic.endswith('w') else 'addi'} "
+                        f"{dst_reg}, {src_reg}, {imm}", op)
+                    self.imm_fold_stats["fired"] = \
+                        self.imm_fold_stats.get("fired", 0) + 1
+                    return
+                self.imm_fold_stats["declined_mismatch"] = \
+                    self.imm_fold_stats.get("declined_mismatch", 0) + 1
         # generic template path (sconst, sload, smove, swext, sbin, s2v, vid,
         # vsetvli, vbin, vbinx)
         for text in self.op_text(op):
@@ -1785,6 +1889,8 @@ class _Emitter:
                                    if v.startswith('v')}),
             # OPT-BRANCH-FUSE: the branch peephole's fired/declined counts
             "peephole_branch": branch_counts,
+            # OPT-IMM-FOLD: the immediate fold's fired/declined counts
+            "peephole_immfold": dict(self.imm_fold_stats),
         }
         return EmittedProgram(text="\n".join(out) + "\n",
                               frame_bytes=self.frame_bytes(),
@@ -1796,7 +1902,8 @@ def emit_assembly(module: mir.MModule, allocation: Allocation,
                   selection: Optional[Dict[int, Selected]] = None,
                   header: Optional[List[str]] = None,
                   branch_fuse: bool = True,
-                  edge_reload_defer: bool = True) -> EmittedProgram:
+                  edge_reload_defer: bool = True,
+                  imm_fold: bool = True) -> EmittedProgram:
     """Emit the complete program-level assembly for one allocated module."""
     if selection is None:
         selection = select(module)
@@ -1805,7 +1912,8 @@ def emit_assembly(module: mir.MModule, allocation: Allocation,
                   f"# source: {module.source_path}"]
     emitter = _Emitter(module, selection, allocation, target, workspace,
                        header, branch_fuse=branch_fuse,
-                       edge_reload_defer=edge_reload_defer)
+                       edge_reload_defer=edge_reload_defer,
+                       imm_fold=imm_fold)
     for fn in module.functions:
         emitter.emit_function(fn)
     return emitter.render()

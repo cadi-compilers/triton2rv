@@ -205,6 +205,18 @@ class CompileOptions:
     #: attention).  Env: A100C_ARG_COALESCE=off restores the unhinted
     #: order byte for byte.
     arg_coalesce: bool = True
+    #: The emitter's immediate fold (the free-exploration round): a
+    #: single-use sconst whose sole reader is the rs2 of the sadd/ssub
+    #: immediately after it (the lowering's materialize-then-add pattern
+    #: and the allocator's per-use remat products alike) folds into the
+    #: consumer's I-format immediate -- ``li s11, 256; add t2, t2, s11``
+    #: becomes ``addi t2, t2, 256`` -- eliminating the materialization
+    #: entirely (measured 422,400 li executions/call on attention, 3.25%
+    #: of its program region).  The single-use proof is the module-wide
+    #: MIR def-use count (the branch-fuse proof); the rewrite verifies
+    #: the emitted pair physically and declines on any mismatch.
+    #: Env: A100C_IMM_FOLD=off restores the materialize-then-add pair.
+    imm_fold: bool = True
 
     def __post_init__(self):
         if os.environ.get("A100C_MATRIX_PACK", "").strip().lower() in \
@@ -223,7 +235,8 @@ class CompileOptions:
                 ("wide_lane_index", "A100C_WIDE_LANE_INDEX"),
                 ("branch_fuse", "A100C_BRANCH_FUSE"),
                 ("edge_reload_defer", "A100C_EDGE_RELOAD"),
-                ("arg_coalesce", "A100C_ARG_COALESCE")):
+                ("arg_coalesce", "A100C_ARG_COALESCE"),
+                ("imm_fold", "A100C_IMM_FOLD")):
             if os.environ.get(env_name, "").strip().lower() in \
                     ("off", "0", "false", "no"):
                 setattr(self, field_name, False)
@@ -257,7 +270,7 @@ class CompileOptions:
                            "chunk_mask_split", "loop_const_hoist",
                            "wide_lane_index", "branch_fuse",
                            "edge_reload_defer", "mir_loop_predicate",
-                           "arg_coalesce"):
+                           "arg_coalesce", "imm_fold"):
             if not getattr(self, field_name):
                 parts.append("no-" + field_name.replace("_", "-"))
         if not self.dumps:
@@ -566,7 +579,8 @@ class Compiler:
                            plan.workspace_shared),
                 selection=selection, header=header,
                 branch_fuse=self.options.branch_fuse,
-                edge_reload_defer=self.options.edge_reload_defer)
+                edge_reload_defer=self.options.edge_reload_defer,
+                imm_fold=self.options.imm_fold)
         except emit_mod.EmissionError as exc:
             raise PipelineError(exc.loc, f"emission:{exc.construct}",
                                 exc.message) from None

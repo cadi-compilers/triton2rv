@@ -268,7 +268,8 @@ class FactoryCompiler(Compiler):
                            plan.workspace_shared),
                 selection=selection, header=header,
                 branch_fuse=self.options.branch_fuse,
-                edge_reload_defer=self.options.edge_reload_defer)
+                edge_reload_defer=self.options.edge_reload_defer,
+                imm_fold=self.options.imm_fold)
         except emit_mod.EmissionError as exc:
             raise PipelineError(exc.loc, f"emission:{exc.construct}",
                                 exc.message) from None
