@@ -20,7 +20,7 @@ guarantee no live value sits in them).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from a100c.backend.allocate import Allocation, CALLER_SAVED, GPR_NAMES, \
     _live_before
@@ -201,6 +201,17 @@ def _setter_dst_is_dead(lines: List[str], i: int, dst: str) -> bool:
                 return False      # a non-first occurrence reads dst
         k += 1
     return False
+
+
+_OP_INDEX_RE = _re.compile(r'#\s*\[op(\d+)\]')
+
+
+def _op_index_in(line: str, dead_ops: Set[int]) -> bool:
+    """Whether the emitted line's [opN] annotation names an op in
+    ``dead_ops`` (the MIR-dead vl-result set).  Lines without an op
+    annotation are never in the set (a decline, never a rewrite)."""
+    m = _OP_INDEX_RE.search(line)
+    return m is not None and int(m.group(1)) in dead_ops
 
 
 def _superseded_setter_is_dead(lines: List[str], i: int, dst: str) -> bool:
@@ -392,7 +403,9 @@ def _peephole_branch(lines: List[str],
     return out, counts
 
 
-def _peephole(lines: List[str]) -> List[str]:
+def _peephole(lines: List[str], vsl_deaddst: bool = True,
+              dead_vl_ops: Optional[Set[int]] = None,
+              vsl_counts: Optional[Dict[str, int]] = None) -> List[str]:
     """Safe peephole optimizations on the emitted straight-line code.
 
     1. REDUNDANT VSETVLI ELIMINATION: when a vsetvli sets the same
@@ -403,7 +416,14 @@ def _peephole(lines: List[str]) -> List[str]:
        kernels this alone removes 30-50% of all vsetvli instructions
        (the lowering's conservative _vregion/_restore_region pattern
        emits one before every vector op group even when the region
-       did not change).
+       did not change).  The dead-dst widening (the vsl-deaddst round):
+       the dst-equality requirement relaxes to a textual dead-dst proof
+       when the vl result's register is provably unread -- the
+       allocator's free choice of a FRESH dead dst per setter must not
+       block a removal whose only observable effect is that dead write
+       (the superseded-setter removal already removes whole setters on
+       the same proof; this arm is strictly more conservative: it also
+       requires the config to be redundant).
 
     2. REDUNDANT LI ELIMINATION: when a ``li reg, imm`` loads the same
        immediate into the same register as a previous li in the same
@@ -429,6 +449,7 @@ def _peephole(lines: List[str]) -> List[str]:
     n_vsetvli_removed = 0
     n_li_removed = 0
     n_x0dst_rewritten = 0
+    n_vsl_deaddst_fired = 0
 
     for idx, line in enumerate(lines):
         stripped = line.strip()
@@ -513,13 +534,28 @@ def _peephole(lines: List[str]) -> List[str]:
                 if (vstate is not None
                         and vstate[1] == sew and vstate[2] == lmul
                         and vstate[3] == policy
-                        and (dst in ('x0', 'zero') or dst == vresult)
+                        and (dst in ('x0', 'zero') or dst == vresult
+                             or (vsl_deaddst
+                                 and _op_index_in(line, dead_vl_ops)))
                         and vstate[0] not in written_since_v
                         and src not in written_since_v
                         and src == vstate[0]):
                     # redundant: same config, same AVL source, nothing
-                    # wrote the AVL register since the last vsetvli
+                    # wrote the AVL register since the last vsetvli.
+                    # The dst condition: x0/zero dsts and dst-equality
+                    # as before; PLUS (the vsl-deaddst widening) a vl
+                    # result that is MIR-dead module-wide (the exact
+                    # def-use count over operands and edge args -- the
+                    # branch-fuse proof): a fresh dead dst the
+                    # allocator chose for this setter must not block a
+                    # removal whose only observable effect is that dead
+                    # write.  The textual scan is the WRONG proof here
+                    # (it stops at the loop back edge, and the
+                    # allocator's physical-register recycling makes
+                    # its reads belong to other values).
                     n_vsetvli_removed += 1
+                    if dst not in ('x0', 'zero') and dst != vresult:
+                        n_vsl_deaddst_fired += 1
                     # preserve the traceability comment
                     comment = line.split('#', 1)
                     if len(comment) > 1:
@@ -628,8 +664,12 @@ def _peephole(lines: List[str]) -> List[str]:
 
     if n_vsetvli_removed or n_li_removed or n_x0dst_rewritten:
         out.insert(0, f'    # [peephole] removed {n_vsetvli_removed} '
-                      f'redundant vsetvli, {n_li_removed} redundant li, '
+                      f'redundant vsetvli ({n_vsl_deaddst_fired} by the '
+                      f'dead-dst widening), {n_li_removed} redundant li, '
                       f'{n_x0dst_rewritten} dead-vl setters to x0-dst')
+    if vsl_counts is not None:
+        vsl_counts["fired"] = n_vsl_deaddst_fired
+        vsl_counts["dead_vl_setters"] = len(dead_vl_ops or ())
     return out
 
 
@@ -638,7 +678,7 @@ class _Emitter:
                  allocation: Allocation, target: TargetModel,
                  workspace: Tuple[int, int], header: List[str],
                  branch_fuse: bool = True, edge_reload_defer: bool = True,
-                 imm_fold: bool = True):
+                 imm_fold: bool = True, vsl_deaddst: bool = True):
         self.module = module
         self.selection = selection
         self.alloc = allocation
@@ -654,6 +694,35 @@ class _Emitter:
         #: the immediate fold's switch (A100C_IMM_FOLD=off restores the
         #: materialize-then-add pair)
         self.imm_fold = imm_fold
+        #: the dead-dst exact-dedup widening's switch (A100C_VSL_DEADDST=off
+        #: restores the dst-equality-only dedup)
+        self.vsl_deaddst = vsl_deaddst
+        #: OPT-VSL-DEADDST: the vsetvli ops whose vl result is read
+        #: NOWHERE in the module (an exact def-use count over operands
+        #: and br/brc edge args -- the branch-fuse proof; a textual
+        #: block-local scan stops at the loop back edge and cannot prove
+        #: death for the loop-body setters, and the allocator's
+        #: recycling of the physical register makes a textual read
+        #: census the wrong proof for a value whose exact def-use is at
+        #: hand).  Keyed by op index (the [opN] annotation carries it
+        #: onto the emitted line).
+        self._dead_vl_ops: Set[int] = set()
+        if vsl_deaddst:
+            _uc: Dict[int, int] = {}
+            for fn in module.functions:
+                for b in fn.blocks:
+                    for mop in b.ops:
+                        for v in mop.operands:
+                            _uc[v.rid] = _uc.get(v.rid, 0) + 1
+                        for key in ("args", "true_args", "false_args"):
+                            for v in mop.attrs.get(key, ()):
+                                _uc[v.rid] = _uc.get(v.rid, 0) + 1
+            for fn in module.functions:
+                for b in fn.blocks:
+                    for mop in b.ops:
+                        if mop.opcode == "vsetvli" and mop.results \
+                                and _uc.get(mop.results[0].rid, 0) == 0:
+                            self._dead_vl_ops.add(mop.index)
         self.repertoire = DEFAULT_REPERTOIRE
         self.lines: List[str] = []
         self.label_of = {b.name: f".L{b.name}" for fn in module.functions
@@ -1868,7 +1937,10 @@ class _Emitter:
         if self.branch_fuse:
             self.lines, branch_counts = _peephole_branch(
                 self.lines, self._branch_fuse_candidates)
-        optimized = _peephole(self.lines)
+        vsl_counts: Dict[str, int] = {}
+        optimized = _peephole(self.lines, vsl_deaddst=self.vsl_deaddst,
+                              dead_vl_ops=self._dead_vl_ops,
+                              vsl_counts=vsl_counts)
         out.extend(optimized)
         out.append("    .size operator_entry, .-operator_entry")
         out.append('    .section .note.GNU-stack,"",@progbits')
@@ -1891,6 +1963,11 @@ class _Emitter:
             "peephole_branch": branch_counts,
             # OPT-IMM-FOLD: the immediate fold's fired/declined counts
             "peephole_immfold": dict(self.imm_fold_stats),
+            # OPT-VSL-DEADDST: the dead-dst widening's fired count (the
+            # removals land in the stream as [peephole-vsetvli]
+            # annotations; the declined classes stay visible as the
+            # kept setters themselves)
+            "peephole_vsl_deaddst": vsl_counts,
         }
         return EmittedProgram(text="\n".join(out) + "\n",
                               frame_bytes=self.frame_bytes(),
@@ -1903,7 +1980,8 @@ def emit_assembly(module: mir.MModule, allocation: Allocation,
                   header: Optional[List[str]] = None,
                   branch_fuse: bool = True,
                   edge_reload_defer: bool = True,
-                  imm_fold: bool = True) -> EmittedProgram:
+                  imm_fold: bool = True,
+                  vsl_deaddst: bool = True) -> EmittedProgram:
     """Emit the complete program-level assembly for one allocated module."""
     if selection is None:
         selection = select(module)
@@ -1913,7 +1991,7 @@ def emit_assembly(module: mir.MModule, allocation: Allocation,
     emitter = _Emitter(module, selection, allocation, target, workspace,
                        header, branch_fuse=branch_fuse,
                        edge_reload_defer=edge_reload_defer,
-                       imm_fold=imm_fold)
+                       imm_fold=imm_fold, vsl_deaddst=vsl_deaddst)
     for fn in module.functions:
         emitter.emit_function(fn)
     return emitter.render()

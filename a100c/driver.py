@@ -217,6 +217,17 @@ class CompileOptions:
     #: the emitted pair physically and declines on any mismatch.
     #: Env: A100C_IMM_FOLD=off restores the materialize-then-add pair.
     imm_fold: bool = True
+    #: The emitter's dead-dst exact-dedup widening (the vsl-deaddst round):
+    #: the vsetvli exact dedup also fires when the setter's vl-result dst
+    #: DIFFERS from the previous setter's but is provably unread on the
+    #: final stream (the paranoid textual dst-reader scan the superseded
+    #: rule uses) -- the allocator's free choice of a fresh dead dst per
+    #: setter no longer blocks a removal whose only observable effect is
+    #: that dead write.  Census at landing: 21 sites / 432,128 dynamic
+    #: instructions per call on attention [4,4,32,64] f16 (3.21% of its
+    #: per-call total), all in the staging loops.
+    #: Env: A100C_VSL_DEADDST=off restores the dst-equality-only dedup.
+    vsetvli_dead_dst_dedup: bool = True
 
     def __post_init__(self):
         if os.environ.get("A100C_MATRIX_PACK", "").strip().lower() in \
@@ -236,7 +247,8 @@ class CompileOptions:
                 ("branch_fuse", "A100C_BRANCH_FUSE"),
                 ("edge_reload_defer", "A100C_EDGE_RELOAD"),
                 ("arg_coalesce", "A100C_ARG_COALESCE"),
-                ("imm_fold", "A100C_IMM_FOLD")):
+                ("imm_fold", "A100C_IMM_FOLD"),
+                ("vsetvli_dead_dst_dedup", "A100C_VSL_DEADDST")):
             if os.environ.get(env_name, "").strip().lower() in \
                     ("off", "0", "false", "no"):
                 setattr(self, field_name, False)
@@ -270,7 +282,8 @@ class CompileOptions:
                            "chunk_mask_split", "loop_const_hoist",
                            "wide_lane_index", "branch_fuse",
                            "edge_reload_defer", "mir_loop_predicate",
-                           "arg_coalesce", "imm_fold"):
+                           "arg_coalesce", "imm_fold",
+                           "vsetvli_dead_dst_dedup"):
             if not getattr(self, field_name):
                 parts.append("no-" + field_name.replace("_", "-"))
         if not self.dumps:
@@ -580,7 +593,8 @@ class Compiler:
                 selection=selection, header=header,
                 branch_fuse=self.options.branch_fuse,
                 edge_reload_defer=self.options.edge_reload_defer,
-                imm_fold=self.options.imm_fold)
+                imm_fold=self.options.imm_fold,
+                vsl_deaddst=self.options.vsetvli_dead_dst_dedup)
         except emit_mod.EmissionError as exc:
             raise PipelineError(exc.loc, f"emission:{exc.construct}",
                                 exc.message) from None
