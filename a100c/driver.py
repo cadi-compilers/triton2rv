@@ -228,6 +228,17 @@ class CompileOptions:
     #: per-call total), all in the staging loops.
     #: Env: A100C_VSL_DEADDST=off restores the dst-equality-only dedup.
     vsetvli_dead_dst_dedup: bool = True
+    #: The allocator's loop-invariant record-base slot promotion (the
+    #: loop-slot-promote round): inside a natural loop, a
+    #: ``k = sconst c; sb = sadd(ws, k)`` site re-executes every
+    #: iteration although ``ws + c`` is loop-invariant; the promotion
+    #: moves one site's pair to the loop's unique external entry block,
+    #: spills the sum to a fresh frame slot there, and rewrites every
+    #: site's uses to a per-block sreload -- pressure-free by
+    #: construction (the fill is spilled at its definition; the ws
+    #: pointer's in-loop uses vanish).  Env: A100C_LOOP_BASE_SLOT=off
+    #: restores the in-body materialization byte for byte.
+    loop_base_slot: bool = True
 
     def __post_init__(self):
         if os.environ.get("A100C_MATRIX_PACK", "").strip().lower() in \
@@ -248,7 +259,8 @@ class CompileOptions:
                 ("edge_reload_defer", "A100C_EDGE_RELOAD"),
                 ("arg_coalesce", "A100C_ARG_COALESCE"),
                 ("imm_fold", "A100C_IMM_FOLD"),
-                ("vsetvli_dead_dst_dedup", "A100C_VSL_DEADDST")):
+                ("vsetvli_dead_dst_dedup", "A100C_VSL_DEADDST"),
+                ("loop_base_slot", "A100C_LOOP_BASE_SLOT")):
             if os.environ.get(env_name, "").strip().lower() in \
                     ("off", "0", "false", "no"):
                 setattr(self, field_name, False)
@@ -283,7 +295,8 @@ class CompileOptions:
                            "wide_lane_index", "branch_fuse",
                            "edge_reload_defer", "mir_loop_predicate",
                            "arg_coalesce", "imm_fold",
-                           "vsetvli_dead_dst_dedup"):
+                           "vsetvli_dead_dst_dedup",
+                           "loop_base_slot"):
             if not getattr(self, field_name):
                 parts.append("no-" + field_name.replace("_", "-"))
         if not self.dumps:
@@ -537,7 +550,8 @@ class Compiler:
         try:
             allocation = alloc_mod.allocate(
                 mir_module, self.target,
-                arg_coalesce=self.options.arg_coalesce)
+                arg_coalesce=self.options.arg_coalesce,
+                loop_base_slot=self.options.loop_base_slot)
         except alloc_mod.AllocationError as exc:
             raise PipelineError(exc.loc, "allocation", exc.message) from None
         # 9b. stabilize the op indices after allocation: the allocator

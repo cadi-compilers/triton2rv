@@ -1426,18 +1426,236 @@ def _check_group_overlap(fn: mir.MFunction, alloc: "Allocation") -> None:
                                 "instruction)")
 
 
+def _promote_loop_bases(fn: mir.MFunction, alloc: Allocation,
+                        counters: Dict[str, int]) -> None:
+    """OPT-LOOP-SLOT-PROMOTE: hoist loop-invariant workspace-base sums
+    into preheader-filled frame slots (the campaign round 2 rule).
+
+    Inside one natural loop, a site ``k = sconst c; sb = sadd(ws, k)``
+    re-executes every iteration although ``ws + c`` is loop-invariant.
+    Per (loop, ws, c) group: MOVE the group's first site's sconst+sadd
+    pair to the loop's unique external entry block (before its
+    terminator -- the moved ops keep their selection entries; selection
+    is position-independent), append ``sspill sb -> new slot`` there,
+    and rewrite every site's uses of its sadd result to a per-block
+    ``sreload slot`` (the block-scoped reload discipline).  The other
+    sites' pairs are deleted.  Pressure-free by construction: the fill
+    is spilled at its definition, the body holds only short-range
+    reload results, and the ws pointer's own in-loop uses vanish (its
+    live range shrinks) -- the NEW AXIS vs the closed MIR-LICM verdict
+    (whose closure axis was register-pressure perturbation).
+    """
+    from a100c.passes.mir_optimize import (_dominators, _natural_loops,
+                                           _terminator_targets)
+    byname = {b.name: b for b in fn.blocks}
+    preds: Dict[str, Set[str]] = {b.name: set() for b in fn.blocks}
+    succs: Dict[str, Set[str]] = {b.name: set() for b in fn.blocks}
+    for b in fn.blocks:
+        if not b.ops:
+            continue
+        for t in _terminator_targets(b.ops[-1]):
+            succs[b.name].add(t)
+            preds[t].add(b.name)
+
+    def _branch_args(op: mir.MOp) -> List[mir.VReg]:
+        out: List[mir.VReg] = []
+        for key in ("args", "true_args", "false_args"):
+            out.extend(op.attrs.get(key, ()))
+        return out
+
+    # module-wide use counts (operands + branch args) and the def site
+    # of every sconst
+    use_count: Dict[int, int] = {}
+    sconst_def: Dict[int, mir.MOp] = {}
+    for b in fn.blocks:
+        for op in b.ops:
+            for o in op.operands:
+                use_count[o.rid] = use_count.get(o.rid, 0) + 1
+            for a in _branch_args(op):
+                use_count[a.rid] = use_count.get(a.rid, 0) + 1
+            if op.opcode == "sconst" and op.results:
+                sconst_def[op.results[0].rid] = op
+
+    # ops the earlier (inner) promotions moved or created -- never
+    # re-promotion candidates for an enclosing loop
+    touched: Set[int] = set()
+
+    def _defs_in(blocks: Set[str]) -> Set[int]:
+        out: Set[int] = set()
+        for bn in blocks:
+            blk = byname[bn]
+            for p in blk.params:
+                out.add(p.rid)
+            for op in blk.ops:
+                for r in op.results:
+                    out.add(r.rid)
+        return out
+
+    dom = _dominators(fn, preds, succs)
+    for head, body in _natural_loops(fn, preds, dom):
+        defined_in = _defs_in(body)
+        ext = preds[head] - body
+        if len(ext) != 1:
+            counters["lsp_declined_entry"] = \
+                counters.get("lsp_declined_entry", 0) + 1
+            continue
+        entry_blk = byname[next(iter(ext))]
+        # candidate sites in this loop: sadd(ws, k) with k a single-use
+        # sconst, ws loop-invariant, and the sadd result's uses confined
+        # to the loop body
+        groups: Dict[Tuple[int, int], List[mir.MOp]] = {}
+        site_ws: Dict[int, mir.VReg] = {}
+        for bn in body:
+            for op in byname[bn].ops:
+                if op.opcode != "sadd" or len(op.operands) != 2 \
+                        or not op.results or op.results[0].rid in touched:
+                    continue
+                lhs, rhs = op.operands
+                k = None
+                ws = None
+                for a, b_ in ((lhs, rhs), (rhs, lhs)):
+                    if a.rid in sconst_def and use_count.get(a.rid, 0) == 1:
+                        k, ws = a, b_
+                        break
+                if k is None or ws.rid in defined_in:
+                    continue
+                if op.results[0].type != mir.I64 or ws.type != mir.I64:
+                    # the slot is one 8-byte cell; narrower sums keep
+                    # their in-body form (an observable decline class)
+                    counters["lsp_declined_width"] = \
+                        counters.get("lsp_declined_width", 0) + 1
+                    continue
+                # the sadd result's uses must stay inside the body
+                escapes = False
+                for b2 in fn.blocks:
+                    for o in b2.ops:
+                        if o is op:
+                            continue
+                        for x in o.operands:
+                            if x.rid == op.results[0].rid \
+                                    and b2.name not in body:
+                                escapes = True
+                    for a2 in _branch_args(b2.ops[-1] if b2.ops
+                                           else mir.MOp("ret", [], [])):
+                        if a2.rid == op.results[0].rid \
+                                and b2.name not in body:
+                            escapes = True
+                if escapes:
+                    counters["lsp_declined_escape"] = \
+                        counters.get("lsp_declined_escape", 0) + 1
+                    continue
+                value = sconst_def[k.rid].attrs.get("value")
+                if not isinstance(value, int):
+                    continue
+                groups.setdefault((ws.rid, value), []).append(op)
+                site_ws[id(op)] = ws
+        for (ws_rid, value), sites in groups.items():
+            slot = len(alloc.slots)
+            alloc.slots.append(8)
+            first = sites[0]
+            first_blk = None
+            for bn in body:
+                if any(o is first for o in byname[bn].ops):
+                    first_blk = byname[bn]
+                    break
+            # the fill: the first site's sconst+sadd move to the entry
+            # block, followed by the spill
+            k_op = None
+            for a in first.operands:
+                if a.rid in sconst_def:
+                    k_op = sconst_def[a.rid]
+            moved_ops: List[mir.MOp] = []
+            if k_op is not None:
+                moved_ops.append(k_op)
+            moved_ops.append(first)
+            # delete every site's sconst+sadd from the body
+            remove_ids = {id(first), id(k_op)} if k_op is not None \
+                else {id(first)}
+            for st in sites[1:]:
+                remove_ids.add(id(st))
+                for a in st.operands:
+                    if a.rid in sconst_def:
+                        k2 = sconst_def[a.rid]
+                        remove_ids.add(id(k2))
+            # uses of every site's sadd result -> per-block sreload
+            result_rids = {st.results[0].rid for st in sites}
+            for bn in list(body):
+                blk = byname[bn]
+                new_ops = [o for o in blk.ops if id(o) not in remove_ids]
+                uses_here = any(
+                    set(x.rid for x in o.operands) & result_rids
+                    or (o is new_ops[-1] and set(
+                        a.rid for a in _branch_args(o)) & result_rids)
+                    for o in new_ops) if new_ops else False
+                if not uses_here:
+                    blk.ops = new_ops
+                    continue
+                fresh = mir.VReg(mir.I64, name=f"lsp{slot}.{bn}",
+                                 loc=first.loc)
+                ins = mir.MOp("sreload", [], [fresh],
+                              attrs={"slot": slot}, loc=first.loc)
+                first_use = None
+                for i, o in enumerate(new_ops):
+                    if set(x.rid for x in o.operands) & result_rids \
+                            or (o is new_ops[-1] and set(
+                                a.rid for a in _branch_args(o)) & result_rids):
+                        first_use = i
+                        break
+                insert_at = first_use if first_use is not None \
+                    else max(len(new_ops) - 1, 0)
+                blk.ops = new_ops[:insert_at] + [ins] + \
+                    new_ops[insert_at:]
+                # rewrite the operands and the terminator args
+                for o in blk.ops:
+                    if o is ins:
+                        continue
+                    o.operands = tuple(
+                        fresh if x.rid in result_rids else x
+                        for x in o.operands)
+                    if o is blk.ops[-1]:
+                        o.attrs = dict(o.attrs)
+                        for key in ("args", "true_args", "false_args"):
+                            if key in o.attrs:
+                                o.attrs[key] = [
+                                    fresh if a.rid in result_rids else a
+                                    for a in o.attrs[key]]
+            # the fill lands before the entry block's terminator
+            term = entry_blk.ops[-1] if entry_blk.ops else None
+            spill = mir.MOp("sspill", [first.results[0]], [],
+                            attrs={"slot": slot}, loc=first.loc)
+            if term is None:
+                entry_blk.ops = moved_ops + [spill]
+            else:
+                entry_blk.ops = entry_blk.ops[:-1] + moved_ops + [spill] \
+                    + [term]
+            touched.update(first.results[0].rid for first in sites)
+            if k_op is not None:
+                touched.add(k_op.results[0].rid)
+            counters["lsp_promoted"] = counters.get("lsp_promoted", 0) \
+                + len(sites)
+            counters["lsp_slots"] = counters.get("lsp_slots", 0) + 1
+
+
 def allocate(module: mir.MModule, target: TargetModel,
-             arg_coalesce: bool = True) -> Allocation:
+             arg_coalesce: bool = True,
+             loop_base_slot: bool = True) -> Allocation:
     """Allocate every function in the module; returns the Allocation.
 
     ``arg_coalesce`` (OPT-ARG-COALESCE, default on; A100C_ARG_COALESCE=off
     restores the unhinted candidate order byte for byte) biases the
     greedy coloring's candidate order with the arg<->param coalescing
     preference -- see :func:`_coalesce_hints`.
+
+    ``loop_base_slot`` (OPT-LOOP-SLOT-PROMOTE, default on;
+    A100C_LOOP_BASE_SLOT=off restores the in-body base materialization
+    byte for byte) runs the loop-invariant record-base slot promotion
+    before coloring -- see :func:`_promote_loop_bases`.
     """
     alloc = Allocation()
     counters: Dict[str, int] = {}
     for fn in module.functions:
+        if loop_base_slot:
+            _promote_loop_bases(fn, alloc, counters)
         _allocate_function(module, fn, target, alloc,
                            arg_coalesce=arg_coalesce, counters=counters)
         _check_group_overlap(fn, alloc)
@@ -1464,6 +1682,13 @@ def allocate(module: mir.MModule, target: TargetModel,
             counters.get("coalesce_declined_blocked", 0)
         stats["coalesce_declined_uncolored"] = \
             counters.get("coalesce_declined_uncolored", 0)
+    if loop_base_slot:
+        stats["loop_slot_promoted"] = counters.get("lsp_promoted", 0)
+        stats["loop_slot_groups"] = counters.get("lsp_slots", 0)
+        for key in ("lsp_declined_entry", "lsp_declined_escape",
+                    "lsp_declined_width"):
+            if counters.get(key):
+                stats["loop_slot_" + key[4:]] = counters[key]
     alloc.stats = stats
     module.meta["allocation"] = stats
     return alloc
