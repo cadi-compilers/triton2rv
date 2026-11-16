@@ -57,7 +57,7 @@
     },
     {
       "path": "a100c/passes/mir_optimize.py",
-      "responsibility": "MIR-CFG loop analysis and the mir-optimize stage's passes: mir-loop-predicate, the counted/while-loop rotation (opt-in, A100C_MIRPASS_PRED=on) -- head-test loops become guarded do-while loops under structural legality (unique preheader, single body block, the head's ops exactly the condition computation, identity true-args and substitutable false-args); the unwired mir-licm machinery stays recorded as the measured-negative design"
+      "responsibility": "MIR-CFG loop analysis and the mir-optimize stage's passes: mir-loop-predicate, the counted/while-loop rotation (DEFAULT ON since the allocator-stability round; A100C_MIRPASS_PRED=off restores the head-test form) -- head-test loops become guarded do-while loops under structural legality (unique preheader, single body block, the head's ops exactly the condition computation, identity true-args and substitutable false-args); the unwired mir-licm machinery stays recorded as the measured-negative design"
     },
     {
       "path": "a100c/passes/analyses.py",
@@ -129,7 +129,7 @@
     },
     {
       "path": "a100c/backend/allocate.py",
-      "responsibility": "GPR and vector-register allocation from real liveness over the real CFG; 32x128B vector budget; IME group parity; compiler-owned spill/split with stack slots"
+      "responsibility": "GPR and vector-register allocation from real liveness over the real CFG; 32x128B vector budget; IME group parity; the arg<->param coalescing preference in the greedy coloring (back-edge buddies first, every interference/avoid/span check still gating; A100C_ARG_COALESCE=off restores the unhinted order); compiler-owned spill/split with stack slots"
     },
     {
       "path": "a100c/backend/emit.py",
@@ -464,9 +464,9 @@
       "ir": "mir/v1",
       "stage": "mir-optimize",
       "optional": true,
-      "switch": "A100C_MIRPASS_PRED=on",
+      "switch": "A100C_MIRPASS_PRED=off",
       "trace_counter": "pass.mir-loop-predicate.rotated",
-      "profitability": "opt-in (default off): the structural win -- one branch per iteration instead of the head-test pair plus the back-edge jump (attention's j class -94.7k/call) -- is offset on allocation-pressure-heavy cases by the coloring perturbation of the changed CFG (attention +101k mv/call, net +0.04%); low-pressure cases net positive (softmax -0.58%, synth -0.36%); declines keep the head-test form on any unmet structural condition",
+      "profitability": "default on since the allocator-stability round (the arg<->param coalescing preference removed the coloring perturbation that kept it opt-in): one branch per iteration instead of the head-test pair plus the back-edge jump (attention's j class -94.7k/call), with the rotated back edge coalesced free -- the pass's marginal on the coalescing allocator measures -1.49% aggregate per-call on the 8-case paired set (attention -1.88%, matmul16 -1.85%; softmax_log +0.19% inside its noise envelope; program-region marginals -0.67..-2.39% on 7/8), on top of the preference's own -2.00% default-configuration aggregate; the pre-flip record (opt-in, net +0.04% on the unhinted coloring) stays in the loop-rotation round's RECORD; declines keep the head-test form on any unmet structural condition",
       "tests": [
         "a100c/tests/test_mir_passes.py"
       ]

@@ -404,9 +404,20 @@ def step_paired(case_defs, verdict, args):
                     verdict["problems"].append(
                         f"{name}[{label}]: metrics problems: "
                         f"{metrics['problems']}")
+                # program-region total alongside the per-call total: the
+                # per-call number carries the ~500-600-op runtime dispatch
+                # floor and a 10-25% runtime-region noise band on small
+                # cases, while the program region (sum of
+                # program_region.origins_per_call) is deterministic --
+                # small-case comparisons judge on it (the case library's
+                # measurement rule)
+                origins = (metrics.get("program_region", {})
+                                  .get("origins_per_call") or {})
                 per_config[label] = {
                     "per_call_total": metrics["steady_state"]
                                             ["per_call_total"],
+                    "program_region_total": round(sum(origins.values()), 1)
+                    if origins else None,
                     "identity": metrics["artifact"]["identity"],
                     "evidence": str(out_dir / "metrics.json")}
             except subprocess.TimeoutExpired:
@@ -418,18 +429,36 @@ def step_paired(case_defs, verdict, args):
         entry = {"configs": per_config}
         if "default" in per_config:
             entry["default_per_call"] = per_config["default"]["per_call_total"]
+            if per_config["default"].get("program_region_total") is not None:
+                entry["default_program_region"] = \
+                    per_config["default"]["program_region_total"]
             if "baseline_per_call" in case_def:
                 base = case_def["baseline_per_call"]
                 entry["round_delta_vs_baseline"] = round(
                     (per_config["default"]["per_call_total"] - base) / base
                     * 100, 3)
+            if ("baseline_program_region" in case_def
+                    and per_config["default"].get(
+                        "program_region_total") is not None):
+                base = case_def["baseline_program_region"]
+                entry["round_delta_vs_baseline_program_region"] = round(
+                    (per_config["default"]["program_region_total"] - base)
+                    / base * 100, 3)
         if "default" in per_config and "switched" in per_config:
             d, s = (per_config["default"]["per_call_total"],
                     per_config["switched"]["per_call_total"])
             entry["rule_marginal_default_vs_switched"] = round(
                 (d - s) / s * 100, 3)
+            dp = per_config["default"].get("program_region_total")
+            sp = per_config["switched"].get("program_region_total")
+            if dp is not None and sp is not None:
+                entry["rule_marginal_program_region"] = round(
+                    (dp - sp) / sp * 100, 3)
             entry["note"] = ("negative marginal = the default (rule-on) "
-                             "configuration executes fewer instructions")
+                             "configuration executes fewer instructions; "
+                             "small cases judge on program_region "
+                             "(deterministic), per_call carries the "
+                             "runtime noise band")
         verdict["cases"][name]["paired"] = entry
         print(f"[paired] {name}: " + json.dumps(
             {k: v for k, v in entry.items() if k != "configs"}), flush=True)

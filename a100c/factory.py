@@ -207,7 +207,9 @@ class FactoryCompiler(Compiler):
             (entry / "stage.mir.legalized.txt").write_text(mir.dump_module(mir_module))
         # 10. allocation
         try:
-            allocation = alloc_mod.allocate(mir_module, self.target)
+            allocation = alloc_mod.allocate(
+                mir_module, self.target,
+                arg_coalesce=self.options.arg_coalesce)
         except alloc_mod.AllocationError as exc:
             raise PipelineError(exc.loc, "allocation", exc.message) from None
         # 10b. stabilize the op indices after allocation: the allocator

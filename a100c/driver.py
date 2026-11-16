@@ -172,21 +172,39 @@ class CompileOptions:
     #: Env: A100C_EDGE_RELOAD=off restores the before-branch placement.
     edge_reload_defer: bool = True
     #: The mir-optimize stage's loop rotation (the loop-predicate round).
-    #: DEFAULT OFF (opt-in: A100C_MIRPASS_PRED=on): the structural win --
+    #: DEFAULT ON since the allocator-stability round (opt-out:
+    #: A100C_MIRPASS_PRED=off restores the head-test form): the arg<->param
+    #: coalescing preference (arg_coalesce) removed the coloring
+    #: perturbation that kept this pass opt-in -- the rotation's own
+    #: marginal on the coalescing allocator is measured -1.49% aggregate
+    #: per-call on the 8-case paired set (attention -1.88%, matmul16
+    #: -1.85%; softmax_log +0.19% inside its noise envelope; program-
+    #: region marginals -0.67..-2.39% on 7/8), on top of the preference's
+    #: own -2.00% default-configuration aggregate.  The structural win:
     #: one branch per iteration instead of the head-test pair plus the
-    #: back-edge jump (attention's j class -94.7k/call) -- is offset on
-    #: allocation-pressure-heavy cases by the coloring perturbation of the
-    #: changed CFG shape (attention +101k mv/call, net +0.04%); the
-    #: low-pressure cases net positive (softmax -0.58%, synth -0.36%).
-    #: One allocator-stability fix away from default-on (the recorded
-    #: 649k-reload-boundary lead).  When enabled: the lowering's head-test
-    #: loops become guarded do-while loops -- the preheader evaluates the
-    #: condition on the initial values once (zero-trip safety preserved),
-    #: the body's back edge becomes the conditional branch, and the head
-    #: block disappears.  Structural legality: unique preheader, single
-    #: body block, the head's ops exactly the condition computation,
-    #: identity true-args and substitutable false-args.
-    mir_loop_predicate: bool = False
+    #: back-edge jump (attention's j class -94.7k/call), with the rotated
+    #: back edge coalesced free (no stub, no per-iteration moves).
+    #: When enabled: the lowering's head-test loops become guarded
+    #: do-while loops -- the preheader evaluates the condition on the
+    #: initial values once (zero-trip safety preserved), the body's back
+    #: edge becomes the conditional branch, and the head block
+    #: disappears.  Structural legality: unique preheader, single body
+    #: block, the head's ops exactly the condition computation, identity
+    #: true-args and substitutable false-args.
+    mir_loop_predicate: bool = True
+    #: The allocator's arg<->param coalescing preference (the allocator-
+    #: stability round): the greedy coloring tries the already-assigned
+    #: register of a position-matched buddy across a branch edge (a block
+    #: param and its incoming arg, or an edge arg and its target param)
+    #: before the normal candidate order -- back-edge buddies first (the
+    #: loop-carried edge executes per iteration).  The pair has no
+    #: interference edge by construction, so the hint only chooses among
+    #: registers the plain greedy could have chosen; when it fires, the
+    #: emitter's per-edge parallel move for that pair is elided (the
+    #: loop-rotation round's +120k mv/call coloring-perturbation class on
+    #: attention).  Env: A100C_ARG_COALESCE=off restores the unhinted
+    #: order byte for byte.
+    arg_coalesce: bool = True
 
     def __post_init__(self):
         if os.environ.get("A100C_MATRIX_PACK", "").strip().lower() in \
@@ -204,7 +222,8 @@ class CompileOptions:
                 ("local_materialization", "A100C_LOCAL_MATERIALIZATION"),
                 ("wide_lane_index", "A100C_WIDE_LANE_INDEX"),
                 ("branch_fuse", "A100C_BRANCH_FUSE"),
-                ("edge_reload_defer", "A100C_EDGE_RELOAD")):
+                ("edge_reload_defer", "A100C_EDGE_RELOAD"),
+                ("arg_coalesce", "A100C_ARG_COALESCE")):
             if os.environ.get(env_name, "").strip().lower() in \
                     ("off", "0", "false", "no"):
                 setattr(self, field_name, False)
@@ -215,10 +234,11 @@ class CompileOptions:
         if os.environ.get("A100C_LOOP_CONST_HOIST", "").strip().lower() in \
                 ("on", "1", "true", "yes"):
             self.loop_const_hoist = True
-        # the opt-in switch (default off): A100C_MIRPASS_PRED=on
+        # the opt-out switch (default on since the allocator-stability
+        # round): A100C_MIRPASS_PRED=off restores the head-test form
         if os.environ.get("A100C_MIRPASS_PRED", "").strip().lower() in \
-                ("on", "1", "true", "yes"):
-            self.mir_loop_predicate = True
+                ("off", "0", "false", "no"):
+            self.mir_loop_predicate = False
     def identity_part(self) -> str:
         parts = []
         if self.witness_drop_tail_predicates:
@@ -236,7 +256,8 @@ class CompileOptions:
                            "elementwise_width", "local_materialization",
                            "chunk_mask_split", "loop_const_hoist",
                            "wide_lane_index", "branch_fuse",
-                           "edge_reload_defer", "mir_loop_predicate"):
+                           "edge_reload_defer", "mir_loop_predicate",
+                           "arg_coalesce"):
             if not getattr(self, field_name):
                 parts.append("no-" + field_name.replace("_", "-"))
         if not self.dumps:
@@ -488,7 +509,9 @@ class Compiler:
             (entry / "stage.mir.legalized.txt").write_text(mir.dump_module(mir_module))
         # 9. allocation (interference + spill/split against the budget)
         try:
-            allocation = alloc_mod.allocate(mir_module, self.target)
+            allocation = alloc_mod.allocate(
+                mir_module, self.target,
+                arg_coalesce=self.options.arg_coalesce)
         except alloc_mod.AllocationError as exc:
             raise PipelineError(exc.loc, "allocation", exc.message) from None
         # 9b. stabilize the op indices after allocation: the allocator
