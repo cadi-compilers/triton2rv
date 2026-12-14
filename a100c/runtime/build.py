@@ -193,6 +193,18 @@ def assemble_operator(source: Path, build_dir: Path | None = None):
     return obj, tools, assembled, invocations
 
 
+def compile_selector(source: Path, build_dir: Path):
+    tools = tool_paths()
+    stamp = _digest(source.read_bytes(), _runtime_header_identity(), build_identity().encode())
+    obj = build_dir / f"selector-{stamp}.o"
+    command = [tools["gcc"], *CFLAGS, "--sysroot", tools["sysroot"],
+               "-c", source, "-o", obj]
+    if not obj.is_file():
+        _run(command)
+        return obj, [command]
+    return obj, []
+
+
 def link_operator(operator_objects, out: Path, build_dir: Path | None = None,
                   extra_invocations=()):
     """Link operator program objects with the precompiled runtime into a

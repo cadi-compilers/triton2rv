@@ -16,16 +16,48 @@
 #include "a100rt.h"
 
 #include <stdio.h>
+#include <sched.h>
 #include <stdlib.h>
 #include <string.h>
 
 /* Workspace defaults; an operator program defines its own to override. */
 __attribute__((weak)) uint64_t operator_workspace_private(void) { return 4096; }
 __attribute__((weak)) uint64_t operator_workspace_shared(void) { return 1u << 16; }
+__attribute__((weak)) unsigned operator_choose_workers(const struct a100rt_bundle *bundle,
+                                                       unsigned limit) {
+  (void)bundle;
+  (void)limit;
+  return 1;
+}
+
+unsigned a100rt_choose_workers(uint64_t tasks, uint64_t serial_ns, unsigned limit) {
+  static const unsigned workers[] = {1, 2, 4, 8};
+  static const uint64_t overhead_ns[] = {18000, 33000, 42000, 66000};
+  const uint64_t bound = UINT64_C(1) << 52;
+  if (!tasks)
+    return 1;
+  if (serial_ns > bound)
+    serial_ns = bound;
+  uint64_t best = serial_ns + overhead_ns[0];
+  unsigned selected = 1;
+  for (unsigned index = 1; index < sizeof workers / sizeof workers[0]; ++index) {
+    unsigned count = workers[index];
+    if (count > limit || count > tasks)
+      break;
+    uint64_t critical_tasks = tasks / count + (tasks % count != 0);
+    uint64_t parallel_ns = (uint64_t)((__uint128_t)serial_ns * critical_tasks / tasks);
+    uint64_t predicted = parallel_ns + overhead_ns[index];
+    if (predicted * 100 < best * 95) {
+      selected = count;
+      best = predicted;
+    }
+  }
+  return selected;
+}
 
 static int usage(void) {
   fprintf(stderr, "usage: operator_exec --bundle <path> --threads <n> [--repeats <k>]\n"
-                  "  --threads  1, 2, 4 or 8 compute workers\n"
+                  "  --threads  1, 2, 4, 8 or auto compute workers\n"
                   "  --repeats  k independent executions of the same case (default 1)\n");
   return A100RT_EXIT_USAGE;
 }
@@ -51,12 +83,14 @@ int main(int argc, char **argv) {
   const char *bundle_path = 0;
   uint32_t threads = 0, repeats = 1;
   int have_threads = 0;
+  int automatic = 0;
 
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--bundle") && i + 1 < argc && !bundle_path) {
       bundle_path = argv[++i];
     } else if (!strcmp(argv[i], "--threads") && i + 1 < argc && !have_threads) {
-      if (parse_u32(argv[++i], &threads))
+      automatic = !strcmp(argv[++i], "auto");
+      if (!automatic && parse_u32(argv[i], &threads))
         return usage();
       have_threads = 1;
     } else if (!strcmp(argv[i], "--repeats") && i + 1 < argc) {
@@ -68,7 +102,7 @@ int main(int argc, char **argv) {
   }
   if (!bundle_path || !have_threads)
     return usage();
-  if (!(threads == 1 || threads == 2 || threads == 4 || threads == 8))
+  if (!have_threads || (!automatic && !(threads == 1 || threads == 2 || threads == 4 || threads == 8)))
     return usage();
   if (repeats < 1)
     return usage();
@@ -80,6 +114,26 @@ int main(int argc, char **argv) {
     return A100RT_EXIT_REJECTED;
   }
   uint64_t bundle_bytes = bundle.size;
+  if (automatic) {
+    cpu_set_t allowed;
+    unsigned limit = 1;
+    if (!sched_getaffinity(0, sizeof allowed, &allowed))
+      limit = CPU_COUNT(&allowed);
+    threads = operator_choose_workers(&bundle, limit);
+    if (threads < limit) {
+      cpu_set_t selected;
+      CPU_ZERO(&selected);
+      unsigned count = 0;
+      for (unsigned cpu = 0; cpu < CPU_SETSIZE && count < threads; ++cpu) {
+        if (CPU_ISSET(cpu, &allowed)) {
+          CPU_SET(cpu, &selected);
+          ++count;
+        }
+      }
+      if (count == threads)
+        (void)sched_setaffinity(0, sizeof selected, &selected);
+    }
+  }
 
   /* Input snapshot: taken after open (pointer tables already patched), restored
    * before every later repeat so each repeat is an independent execution. */

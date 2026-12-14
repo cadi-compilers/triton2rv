@@ -10,7 +10,7 @@
  *
  * Process contract (the runtime owns main, F043):
  *   operator_exec --bundle <path> --threads <n> [--repeats <k>]
- *     --threads  1, 2, 4 or 8 compute workers (F053: at most 8)
+ *     --threads  1, 2, 4, 8, or auto (F053: at most 8)
  *     --repeats  execute the operator k independent times on the same case
  *
  * Execution model:
@@ -179,6 +179,8 @@ void operator_entry(const struct a100rt_launch *launch);
  * generated program defines its own to override them. */
 uint64_t operator_workspace_private(void);
 uint64_t operator_workspace_shared(void);
+unsigned operator_choose_workers(const struct a100rt_bundle *bundle, unsigned limit);
+unsigned a100rt_choose_workers(uint64_t tasks, uint64_t serial_ns, unsigned limit);
 
 /* Struct layout pins: the hand-written stub (and later the emitter) address
  * these fields at fixed offsets; the header is the single declaration, so a

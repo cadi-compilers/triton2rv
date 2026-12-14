@@ -45,6 +45,7 @@ from a100c.lower import vectorize
 from a100c.lower.vectorize import LowerOptions, VectorizeError
 from a100c.plan import grid as grid_mod
 from a100c.plan import partition as part_mod
+from a100c.plan import workload
 from a100c.plan.grid import GridError
 from a100c.target import DEFAULT_TARGET, TargetModel
 
@@ -440,6 +441,19 @@ class Compiler:
             raise PipelineError(f"{exc.path}:{exc.line}:{exc.col}",
                                 exc.construct, exc.message) from None
 
+    def _link_with_selector(self, asm_path, entry, tir_module, grid, layout, mir_module):
+        build_dir = self.cache_dir / "build"
+        obj, tools, assembled, invocations = self._runtime.assemble_operator(
+            asm_path, build_dir=build_dir)
+        selector_path = entry / "selector.c"
+        selector_path.write_text(workload.native_selector(
+            tir_module, grid, layout, mir_module.meta.get("worker_split", False)))
+        selector, selector_invocations = self._runtime.compile_selector(selector_path, build_dir)
+        info = self._runtime.link_operator(
+            [obj, selector], entry / "operator_exec", build_dir=build_dir,
+            extra_invocations=[*invocations, *selector_invocations])
+        return info, tools, assembled
+
     def _compile_into(self, case: dict, entry: Path,
                       key_material: Dict[str, str]) -> Dict[str, object]:
         dumps = self.options.dumps
@@ -615,11 +629,8 @@ class Compiler:
         asm_path = entry / "program.S"
         asm_path.write_text(program.text)
         # 11. cross as + ld + precompiled runtime -> ELF
-        obj, tools, assembled, invocations = self._runtime.assemble_operator(
-            asm_path, build_dir=self.cache_dir / "build")
-        info = self._runtime.link_operator([obj], entry / "operator_exec",
-                                           build_dir=self.cache_dir / "build",
-                                           extra_invocations=invocations)
+        info, tools, assembled = self._link_with_selector(
+            asm_path, entry, tir_module, grid, layout, mir_module)
         stages = {
             "specialization": spec.identity,
             "tir_ops": sum(1 for fn in tir_module.functions
