@@ -278,11 +278,8 @@ class FactoryCompiler(Compiler):
         asm_path = entry / "program.S"
         asm_path.write_text(program.text)
         # 12. cross as + ld + precompiled runtime -> ELF
-        obj, tools, assembled, invocations = self._runtime.assemble_operator(
-            asm_path, build_dir=self.cache_dir / "build")
-        info = self._runtime.link_operator([obj], entry / "operator_exec",
-                                           build_dir=self.cache_dir / "build",
-                                           extra_invocations=invocations)
+        info, tools, assembled = self._link_with_selector(
+            asm_path, entry, tir_module, grid, layout, mir_module)
         stages = {
             "specialization": spec.identity,
             "passes": pass_report.describe(),

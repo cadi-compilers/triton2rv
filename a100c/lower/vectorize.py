@@ -1432,6 +1432,16 @@ class SliceLowering:
         self.plan.block_extent = max_extent
         self._default_pass = first
 
+        def contains_loop(block):
+            return any(isinstance(stmt, tir.Loop)
+                       or isinstance(stmt, tir.If)
+                       and (contains_loop(stmt.then) or contains_loop(stmt.els))
+                       for stmt in block.statements)
+
+        if self.stage_plan.eligible and max_extent < 64 and not contains_loop(fn.body):
+            self.stage_plan.eligible = False
+            self.stage_plan.reason = "loop-free reduction below 64 lanes stays on one program"
+
         # T034: a chunked region (block extent beyond one chunk's lanes)
         # whose escaping loop-exit join has NO merge rule re-derives and
         # OVERWRITES that value once per chunk iteration -- the final
@@ -3745,6 +3755,7 @@ class SliceLowering:
         # reduction; multi-program grids already distribute whole programs)
         split_entry = None
         if self.stage_plan is not None and self.stage_plan.eligible:
+            ctx.module.meta["worker_split"] = True
             # the split gate (the entry block's terminator): the split
             # path runs when the call has more than one worker and the
             # grid holds at most one program
