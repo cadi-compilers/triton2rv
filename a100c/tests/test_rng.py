@@ -153,8 +153,9 @@ def generate_pinned_vectors():
     """Run the pinned Triton 3.8 reference python (F013/F049) to produce
     the reference vectors; the command and its output are recorded under
     the evidence directory."""
-    env = {}
-    for line in (ROOT / ".env").read_text().splitlines():
+    env = dict(os.environ)
+    env_file = ROOT / ".env"
+    for line in env_file.read_text().splitlines() if env_file.is_file() else ():
         if "=" in line and not line.startswith("#"):
             k, v = line.split("=", 1)
             env.setdefault(k, v.strip())
