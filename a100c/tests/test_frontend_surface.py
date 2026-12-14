@@ -146,10 +146,13 @@ def find_ops(module, op_name):
 # 1. The table equals the recorded api_spec
 # ---------------------------------------------------------------------------
 
+def recorded_api():
+    spec = ROOT / "a100c/tests/fixtures/api_spec.json"
+    return json.loads(spec.read_text(encoding="utf-8"))["items"]
+
+
 def check_table_matches_api_spec():
-    with open(ROOT / "docs/compiler-agent/PROJECT_STATE.json") as fh:
-        state = json.load(fh)
-    api = state["workload"]["api_spec"]["items"]
+    api = recorded_api()
     ok = len(SURFACE) == len(api) == 107
     ok &= sum(len(c.parameters) for c in SURFACE) == \
         sum(len(i["parameters"]) for i in api) == 280
@@ -777,8 +780,7 @@ def check_coverage_matrix():
         return
     data = json.loads(path.read_text())
     rows = {str(r.get("item")).strip(): r for r in data.get("rows", [])}
-    with open(ROOT / "docs/compiler-agent/PROJECT_STATE.json") as fh:
-        api = json.load(fh)["workload"]["api_spec"]["items"]
+    api = recorded_api()
     problems = []
     for item in api:
         name = item["name"]
