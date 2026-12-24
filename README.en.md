@@ -1,18 +1,18 @@
-# A100C
+# Triton2RV
 
 [中文](README.md) · [Architecture](COMPILER_ARCHITECTURE.md) · [Operator corpus](ops/README.md) · [CADI workflow](https://github.com/cadi-compilers/cadi/blob/main/README.en.md)
 
-**A100C compiles Triton operators into native RISC-V programs for the A100 cores of the SpacemiT K3.** It targets a [subset of Triton used in LLM inference](ops/docs/SUBSET.md) and supports RVV vectorization, IME matrix instructions where applicable, and multithreaded execution.
+**Triton2RV compiles Triton operators into native RISC-V programs for the A100 cores of the SpacemiT K3.** It targets a [subset of Triton used in LLM inference](ops/docs/SUBSET.md) and supports RVV vectorization, IME matrix instructions where applicable, and multithreaded execution.
 
-A100C was developed with [CADI](https://github.com/cadi-compilers/cadi). This repository includes the compiler, C runtime, QEMU runner and 500 operators. You can build and test the compiler without a model or a zcode session.
+Triton2RV was developed with [CADI](https://github.com/cadi-compilers/cadi). This repository includes the compiler, C runtime, QEMU runner and 500 operators. You can build and test the compiler without a model or a zcode session.
 
 ## Run your first operator
 
 The examples were tested on x86-64 Linux with Python 3.10 and 3.11. You will need Bash, Git, Make and Python with `venv` and pip. The first check verifies the corpus hashes, case counts and Python syntax using only the Python standard library.
 
 ```bash
-git clone https://github.com/cadi-compilers/cadi-a100c.git
-cd cadi-a100c
+git clone https://github.com/cadi-compilers/triton2rv.git
+cd triton2rv
 make check
 ```
 
@@ -37,7 +37,7 @@ The smoke test uses four compute threads to run vectors of length 17 and 97 in F
 
 ## Trace a Triton kernel to assembly
 
-[`absolute_kernel.py`](ops/suite/dev/absolute_kernel.py#L15-L20) masks loads and stores at the end of a vector. Follow a case from its report to `program.S` to see how that mask reaches the RVV instructions. This example uses the same shell environment and the default compiler cache.
+[`absolute_kernel.py`](ops/suite/dev/absolute_kernel.py#L15-L20) masks loads and stores at the end of a vector. Follow a case from its report to `program.S` to see how that mask reaches the RVV instructions. Use the same shell environment as above. By default, Triton2RV stores build artifacts in the `cache/` directory of its `a100c` Python package.
 
 ```bash
 python3 tools/run_scan.py --no-golden --seed 30 run \
@@ -73,7 +73,7 @@ The [compiler entry point](a100c/factory.py) produces a complete program for one
 
 ## Tests and reproduction
 
-The following results cover [revision `5301bb9`](https://github.com/cadi-compilers/cadi-a100c/commit/5301bb9b317600087563b17652ea80b26dfff6b1) (compiler source digest `5d6241aabe253f40`) under QEMU 10.0.2 with four compute threads and seed 30. The run reused verified compiled artifacts, regenerated the inputs, executed every case and compared all outputs.
+The following results cover [revision `5301bb9`](https://github.com/cadi-compilers/triton2rv/commit/5301bb9b317600087563b17652ea80b26dfff6b1) (compiler source digest `5d6241aabe253f40`) under QEMU 10.0.2 with four compute threads and seed 30. The run reused verified compiled artifacts, regenerated the inputs, executed every case and compared all outputs.
 
 | Suite | Operators | Executed and passed |
 | --- | ---: | ---: |

@@ -1,18 +1,18 @@
-# A100C
+# Triton2RV
 
 [English](README.en.md) · [编译器架构](COMPILER_ARCHITECTURE.md) · [算子语料](ops/README.md) · [CADI 工作流](https://github.com/cadi-compilers/cadi)
 
-**A100C 将 Triton 算子编译成在进迭时空（SpacemiT）K3 A100 核心上运行的 RISC-V 原生程序。** 它面向[大模型推理所用的 Triton 子集](ops/docs/SUBSET.md)，支持 RVV 向量化、适用的 IME 矩阵指令和多线程执行。
+**Triton2RV 将 Triton 算子编译成在进迭时空（SpacemiT）K3 A100 核心上运行的 RISC-V 原生程序。** 它面向[大模型推理所用的 Triton 子集](ops/docs/SUBSET.md)，支持 RVV 向量化、适用的 IME 矩阵指令和多线程执行。
 
-A100C 是用 [CADI](https://github.com/cadi-compilers/cadi) 开发的编译器。这个仓库包含编译器、C 运行时、QEMU 执行工具和 500 个算子。编译和测试可以独立运行，无需模型或 zcode。
+Triton2RV 是用 [CADI](https://github.com/cadi-compilers/cadi) 开发的编译器。这个仓库包含编译器、C 运行时、QEMU 执行工具和 500 个算子。编译和测试可以独立运行，无需模型或 zcode。
 
 ## 先跑一个算子
 
 以下命令在 x86-64 Linux 上用 Python 3.10 和 3.11 验证过。请准备 Bash、Git、Make、Python、`venv` 和 pip。`make check` 只用 Python 标准库，检查语料文件的 SHA-256、用例数量和 Python 语法。
 
 ```bash
-git clone https://github.com/cadi-compilers/cadi-a100c.git
-cd cadi-a100c
+git clone https://github.com/cadi-compilers/triton2rv.git
+cd triton2rv
 make check
 ```
 
@@ -37,7 +37,7 @@ make smoke
 
 ## 从 Triton 源码追到汇编
 
-[`absolute_kernel.py`](ops/suite/dev/absolute_kernel.py#L15-L20) 用掩码保护向量尾部的读写。可以从一次运行的报告找到生成的 `program.S`，查看掩码如何传递到 RVV 指令。下面的命令沿用上一步的环境和默认缓存目录。
+[`absolute_kernel.py`](ops/suite/dev/absolute_kernel.py#L15-L20) 用掩码保护向量尾部的读写。可以从一次运行的报告找到生成的 `program.S`，查看掩码如何传递到 RVV 指令。下面的命令沿用上一步的环境。Triton2RV 默认将编译产物保存在 Python 包 `a100c` 的 `cache/` 目录中。
 
 ```bash
 python3 tools/run_scan.py --no-golden --seed 30 run \
@@ -73,7 +73,7 @@ PY
 
 ## 测试与复现
 
-下表记录了[版本 `5301bb9`](https://github.com/cadi-compilers/cadi-a100c/commit/5301bb9b317600087563b17652ea80b26dfff6b1)（编译器源码摘要 `5d6241aabe253f40`）的全量复测结果。复测使用 QEMU 10.0.2、4 个计算线程和随机种子 30。核对并复用已有编译产物后，重新生成输入、执行所有用例并比对输出。
+下表记录了[版本 `5301bb9`](https://github.com/cadi-compilers/triton2rv/commit/5301bb9b317600087563b17652ea80b26dfff6b1)（编译器源码摘要 `5d6241aabe253f40`）的全量复测结果。复测使用 QEMU 10.0.2、4 个计算线程和随机种子 30。核对并复用已有编译产物后，重新生成输入、执行所有用例并比对输出。
 
 | 语料 | 算子 | 执行并比对通过 |
 | --- | ---: | ---: |
