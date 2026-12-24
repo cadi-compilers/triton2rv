@@ -1,7 +1,7 @@
-A100C third-party notices
-=========================
+Triton2RV third-party notices
+=============================
 
-The A100C compiler, runtime and project-authored tools are licensed under
+The Triton2RV compiler, runtime and project-authored tools are licensed under
 the Apache License, Version 2.0 (see LICENSE). The operator corpus in ops/
 is distributed separately within this repository under its source terms.
 Third-party material retains its original licenses and attributions.
